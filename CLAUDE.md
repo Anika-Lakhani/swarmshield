@@ -59,10 +59,11 @@ and `uv.lock` together. Don't introduce another package manager or test runner.
 - **Schema source of truth is `contracts/`.** Sites, ingestion and the read API all validate
   through `contracts/validate.py` (`validate_event`, `validate_batch`). Never define a second
   event model. After changing `events.py`, regenerate `event.schema.json`.
-- **SAFETY RULE.** Demo sites never perform real unsafe operations. With a flag on, a probe
-  (request carrying `X-SwarmShield-Probe`) gets a synthetic "vulnerable signal" built from
-  fake data only. Never implement genuinely exploitable behavior against real data. Sites
-  run on localhost only and are never deployed publicly.
+- **SAFETY RULE.** Demo sites are deliberately vulnerable training targets: a flag may switch a
+  route to genuinely vulnerable code, but only over invented seed data. Sites run in-process
+  or bound to 127.0.0.1 and are never deployed. Behaviour checks (`attack/engine/checks.py`)
+  refuse non-local targets and act only as the scanner's pentest accounts. Never point any
+  check at a real system or real data.
 - **Tenant isolation.** No query path may cross `customer_id`. Every read requires a
   `customer_id`, and no endpoint returns rows from more than one tenant.
 - **Minimal UIs.** Realism lives in events and flags, not in the front end.

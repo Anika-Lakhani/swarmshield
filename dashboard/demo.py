@@ -39,6 +39,7 @@ from attack.harness.run import RunReport, run
 from attack.remediate import DummyFlagFixer, Fixer, FixRequest, GeminiFlagFixer
 from dashboard.data import MEMORY_DIR, DashboardData
 from distill.loop import after_run
+from sites.inprocess import has_live_site, live_site
 
 # Weakness flags seeded ON at startup, standing in for a "bad deploy" (dashboard spec beat 2).
 SEED_VULNERABLE: dict[str, dict[str, bool]] = {"customer-a": {"idor_orders": True}}
@@ -109,13 +110,15 @@ class DemoWorld:
         catalog_dir: Path = DEFAULT_CATALOG_DIR,
         keewano=None,
         site_factory=None,
+        live_sites: bool = True,
     ):
         self._catalog_dir = catalog_dir
         self._memory_dir = memory_dir
         self.catalog: Catalog = load_catalog(catalog_dir)
         self.flags: list[FlagDef] = load_flags()
-        # Live mode injects the real Keewano store (HTTP) and real demo sites (HTTP); the
-        # default is the in-process fakes so the dashboard still runs with nothing else up.
+        # Live mode injects the real Keewano store (HTTP) and real demo sites (HTTP). The
+        # default needs nothing running: customers with a real app (customer-a) run it
+        # in-process, so the swarm tests actual code; the rest use simulated FakeSites.
         self.keewano = keewano or FakeKeewano()
         self._live = keewano is not None
         self.queue = ApprovalQueue(None)  # in-memory; nothing written to disk
@@ -123,22 +126,22 @@ class DemoWorld:
         self._rev: dict[str, int] = {}
         self.sites: dict[str, Any] = {}
         for cid in sorted({f.customer_id for f in self.flags}):
-            if site_factory is not None:
-                self.sites[cid] = site_factory(cid)
-            else:
-                self.sites[cid] = FakeSite(
+            site = site_factory(cid) if site_factory is not None else None
+            if site is None and live_sites and has_live_site(cid):
+                site = live_site(cid, self.keewano)
+            if site is None:
+                site = FakeSite(
                     cid, self.catalog, self._seed_flags(cid),
                     evidence_sink=self.keewano.store_evidence,
                 )
-        if self._live:
-            # Stand in for a "bad deploy": seed the weakness flag ON on the real site so the
-            # first Run has a genuine vulnerability to confirm (best-effort; site may be down).
-            for cid, seed in SEED_VULNERABLE.items():
-                if cid in self.sites:
-                    try:
-                        self.sites[cid].set_flags(seed)
-                    except Exception:
-                        pass
+            self.sites[cid] = site
+            if getattr(site, "live", False) and cid in SEED_VULNERABLE:
+                # Stand in for a "bad deploy": switch the real app to its vulnerable build so
+                # the first Run has a genuine weakness to find (best-effort; site may be down).
+                try:
+                    site.set_flags(SEED_VULNERABLE[cid])
+                except Exception:
+                    pass
 
         self._planner_override = planner
         self._generator_override = generator
@@ -350,6 +353,9 @@ class DemoWorld:
                 run_id=job.run_id,
                 memory_dir=self._memory_dir,
             )
+            app = getattr(self.sites[job.customer_id], "app", None)
+            if app is not None:  # in-process app: land its own events before distilling
+                app.state.emitter.flush()
             events = self.keewano.get_slice(job.customer_id, run_id=job.run_id, limit=1000)
             job.distill = self._distill(job.customer_id, events)
             job.status = "done"
@@ -411,8 +417,8 @@ class DemoWorld:
         ]
 
     def _bump_revision(self, customer_id: str) -> None:
-        # Live HTTP sites bump their own revision on PUT /__flags; only the fakes need this.
-        if self._live:
+        # Real apps bump their own revision on PUT /__flags; only the fakes need this.
+        if self._live or getattr(self.sites[customer_id], "live", False):
             return
         self._rev[customer_id] = self._rev.get(customer_id, 1) + 1
         self.sites[customer_id].code_revision = f"fake-rev-{self._rev[customer_id]}"

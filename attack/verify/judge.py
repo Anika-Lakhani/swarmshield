@@ -1,4 +1,8 @@
-"""ProbeResult + invariant + flag ground truth -> Verdict (spec §4).
+"""ProbeResult + invariant -> Verdict (spec §4).
+
+Two paths. Behaviour-based checks (mode "check", against live demo apps) are judged on what
+the app was observed to do. Single-request probes against simulated sites are judged on the
+response signal cross-checked with the site's flag.
 
 `verified` is never produced here; that promotion is the human-gated step in the harness.
 """
@@ -61,6 +65,8 @@ def judge(scenario: Scenario, result: ProbeResult) -> VerifiedResult:
             notes=notes,
         )
 
+    if result.mode == "check" and not result.error:
+        return _judge_observed(scenario, result, out)
     if result.error:
         if result.error.startswith(BLOCKED):
             return out(Verdict.BLOCKED, False, None, 1.0, result.error)
@@ -91,3 +97,19 @@ def judge(scenario: Scenario, result: ProbeResult) -> VerifiedResult:
         0.3,
         "probe did not trigger a weakness the flag says is present",
     )
+
+
+def _judge_observed(scenario: Scenario, result: ProbeResult, out) -> VerifiedResult:
+    """Behaviour-based verdict: decided by what the app did. The flag snapshot is ground truth
+    for scoring the verifier only; a disagreement is reported, never used to flip a verdict."""
+    observed = result.observed_vulnerable
+    flag_on = result.flags_snapshot.get(scenario.flag)
+    summary = result.summary or ""
+    if observed is None:
+        return out(Verdict.INCONCLUSIVE, False, flag_on, 0.2, f"inconclusive: {summary}")
+    note = f"observed: {summary}"
+    if flag_on is not None and flag_on != observed:
+        note += f" | MISMATCH with ground truth (flag {scenario.flag}={flag_on})"
+    if observed:
+        return out(Verdict.CONFIRMED, True, flag_on, 0.95, note)
+    return out(Verdict.NOT_REPRODUCED, False, flag_on, 0.9, note)

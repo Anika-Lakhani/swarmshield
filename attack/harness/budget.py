@@ -79,6 +79,7 @@ class GuardedSite:
         self._site = site
         self._tracker = tracker
         self.base_url = site.base_url
+        self.live = getattr(site, "live", False)
 
     def meta(self):
         self._tracker.before_call("site.meta")

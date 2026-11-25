@@ -8,6 +8,12 @@
   .sub{color:var(--muted);margin:0 0 18px}
   .big{font-size:18px;padding:14px 28px;border-radius:10px;font-weight:600}
   .big:disabled{opacity:.55}
+  .proof{margin:10px 0;font-size:13px}
+  .proof summary{cursor:pointer;font-weight:600}
+  .proof ol{margin:8px 0 6px 18px;padding:0}
+  .proof li{margin:3px 0}
+  .proof .role{display:inline-block;min-width:56px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted, #667)}
+  .proof .role-attack .role{color:#b42318;font-weight:700}
   .chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;border:1px solid var(--line);background:var(--card)}
   .steps{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 0}
   .step{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);padding:6px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card)}
@@ -43,7 +49,7 @@
 <main>
   <div class="hero">
     <h1 id="title">customer-a</h1>
-    <p class="sub"><span id="apptype" class="chip"></span> &nbsp; <span id="rev" class="chip"></span></p>
+    <p class="sub"><span id="apptype" class="chip"></span> &nbsp; <span id="rev" class="chip"></span> &nbsp; <span id="target" class="chip"></span></p>
     <button id="run" class="big">▶&nbsp; Run security scan</button>
     <div class="steps" id="steps" hidden>
       <div class="step" data-s="plan"><span class="dot"></span>Analyzing &amp; planning</div>
@@ -148,12 +154,26 @@ function findingCard(v) {
   const card = el("div", { class: "finding" },
     el("h3", {}, f.name, " ", el("span", { class: `sev ${sev}` }, sev)),
     el("div", { class: "why" }, f.why),
+    proofBlock(v),
     el("div", { class: "patch" },
-      el("div", { class: "lbl" }, "Suggested patch"),
-      el("div", {}, "Enforce ownership/authorization on this endpoint. SwarmShield will disable the ",
-        el("code", {}, v.flag || "weakness"), " weakness, redeploy, and re-verify automatically.")),
+      el("div", { class: "lbl" }, "Suggested fix"),
+      el("div", {}, "Switch this endpoint to its patched build (turns off ",
+        el("code", {}, v.flag || "the weakness"), "), redeploy, and re-attack to confirm the fix holds.")),
     el("div", {}, el("button", { onclick: () => fix(v, card) }, "✓ Approve & apply fix")));
   return card;
+}
+function proofBlock(v) {
+  if (v.mode !== "check" || !(v.steps || []).length) {
+    return el("div", { class: "proof muted" }, "Simulated site: judged from a single marked probe.");
+  }
+  const rows = v.steps.map(s => el("li", { class: `role-${s.role}` },
+    el("span", { class: "role" }, s.role), " ",
+    el("code", {}, `${s.method} ${s.path}`), " → ", el("b", {}, String(s.status)),
+    s.note ? el("span", { class: "muted" }, ` · ${s.note}`) : ""));
+  return el("details", { class: "proof" },
+    el("summary", {}, `How it was proven (${v.steps.length} requests against the real app)`),
+    el("ol", {}, ...rows),
+    v.notes ? el("div", { class: "muted" }, v.notes) : "");
 }
 async function fix(v, card) {
   if (busy) return;
@@ -184,6 +204,7 @@ async function fix(v, card) {
 async function loadMeta() {
   const f = await api(`${base}/flags`);
   $("rev").textContent = `revision ${f.code_revision ?? "n/a"}`;
+  $("target").textContent = f.target === "real_app" ? "real app · behaviour-verified" : "simulated site";
 }
 let lastShared = null;
 async function loadMds(flash) {

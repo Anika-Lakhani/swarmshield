@@ -28,11 +28,15 @@ class Site(Protocol):
 
 
 class SiteClient:
-    """Thin httpx wrapper over a demo site (dev-B §4a.1)."""
+    """Thin httpx wrapper over a demo site (dev-B §4a.1). A real app answers real requests, so
+    behaviour-based checks can run against it (`live`). Pass `client` to talk to an app
+    in-process (e.g. a Starlette TestClient) instead of over the network."""
 
-    def __init__(self, base_url: str, timeout: float = 5.0):
+    live = True
+
+    def __init__(self, base_url: str, timeout: float = 5.0, client: httpx.Client | None = None):
         self.base_url = base_url.rstrip("/")
-        self._http = httpx.Client(base_url=self.base_url, timeout=timeout)
+        self._http = client or httpx.Client(base_url=self.base_url, timeout=timeout)
 
     def meta(self) -> dict[str, Any]:
         r = self._http.get("/__meta")

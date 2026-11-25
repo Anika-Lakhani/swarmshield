@@ -18,6 +18,13 @@ FIXTURES: dict[str, str] = {
     "markup_marker": "<swarm-marker>",
     "traversal_name": "../swarmshield-marker.txt",
     "benign_content": "swarmshield benign marker",
+    # Pentest accounts a customer provisions for the scanner on its demo app (fake values).
+    "pentest_attacker": "attacker@swarmshield.test",
+    "pentest_attacker_password": "attacker-demo-pass",
+    "pentest_victim": "victim@swarmshield.test",
+    "pentest_victim_password": "victim-demo-pass",
+    "pentest_throttle": "throttle@swarmshield.test",
+    "pentest_reset_victim": "reset-victim@swarmshield.test",
 }
 
 PREFIX = "fixture:"

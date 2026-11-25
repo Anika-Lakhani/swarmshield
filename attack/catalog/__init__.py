@@ -6,11 +6,12 @@ from attack.catalog.loader import (
     load_catalog,
     validate_catalog,
 )
-from attack.catalog.models import ExpectedSignal, Probe, Scenario
+from attack.catalog.models import Check, ExpectedSignal, Probe, Scenario
 
 __all__ = [
     "Catalog",
     "CatalogError",
+    "Check",
     "ExpectedSignal",
     "FlagDef",
     "Probe",

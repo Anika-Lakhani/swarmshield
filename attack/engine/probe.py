@@ -25,6 +25,11 @@ class ProbeResult(BaseModel):
     error: str | None = None
     evidence_ref: str | None = None
     catalog_version: str | None = None
+    # Set by behaviour-based checks: what the app was *observed* to do, step by step.
+    mode: str = "probe"  # probe | check
+    observed_vulnerable: bool | None = None
+    summary: str | None = None
+    steps: list[dict[str, Any]] = []
 
 
 def build_request(scenario: Scenario, run_id: str) -> dict[str, Any]:

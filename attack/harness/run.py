@@ -12,7 +12,7 @@ from attack.agent.planner import Planner, sanitize_plan
 from attack.catalog import Catalog, FlagDef, Scenario, catalog_version, load_catalog, load_flags
 from attack.catalog.fixtures import FIXTURES
 from attack.catalog.generation import VALUE_RULES, GeneratedStore, validate_drafts
-from attack.engine import ProbeResult, run_probe
+from attack.engine import ProbeResult, run_check, run_probe
 from attack.engine.probe import BLOCKED
 from attack.harness import context
 from attack.harness.approval import ApprovalQueue, PendingApproval
@@ -195,8 +195,14 @@ def run(
         in_scope = site.base_url in config.target_allowlist
         for step in plan.steps:
             scenario = scenarios[step.scenario_id]
-            tracker.require_calls(2)  # probe + meta
-            if in_scope:
+            behavioural = scenario.check is not None and guarded.live
+            # Pre-check the whole step fits: probe + meta, or the check's request cap + meta.
+            tracker.require_calls(scenario.check.max_requests + 1 if behavioural else 2)
+            if in_scope and behavioural:
+                result = run_check(
+                    scenario, guarded, run_id, frozenset(config.allowed_verbs), cat_version
+                )
+            elif in_scope:
                 result = run_probe(
                     scenario, guarded, run_id, frozenset(config.allowed_verbs), cat_version
                 )
@@ -277,6 +283,12 @@ def _log_scenario(
             "http_status": status,
             "error": result.error,
             "request": {k: result.request.get(k) for k in ("method", "path", "params")},
+            "mode": result.mode,
+            "steps": [
+                {k: st.get(k) for k in ("role", "method", "path", "status", "note")}
+                for st in result.steps
+            ]
+            or None,
         },
     )
     label, approval = EvidenceLabel.OBSERVED, None
@@ -314,6 +326,7 @@ def _log_scenario(
             "weakness_class": scenario.weakness_class,
             "signal_matched": verified.signal_matched,
             "flag_was_on": verified.flag_was_on,
+            "mode": result.mode,
             "evidence_label": label.value,
             "approval": approval,
             "notes": verified.notes,

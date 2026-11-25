@@ -96,14 +96,27 @@ def test_unknown_run_raises(tmp_path):
 # -- flags ---------------------------------------------------------------------------------
 
 
+def flags_of(w, cid):
+    return w.sites[cid].meta()["flags"]
+
+
+def test_customer_a_runs_the_real_app_others_are_simulated(tmp_path):
+    w = world(tmp_path)
+    assert w.sites["customer-a"].live is True
+    assert not getattr(w.sites["customer-b"], "live", False)
+    job = w.run_sync("customer-a", RunOptions(offline=True))
+    notes = {o.scenario_id: o.notes for o in job.report.outcomes}
+    assert notes["SCN-IDOR-001"].startswith("observed: a second account read object")
+
+
 def test_flags_toggle_and_reset(tmp_path):
     w = world(tmp_path)
-    assert w.sites["customer-a"].flags["idor_orders"] is True
+    assert flags_of(w, "customer-a")["idor_orders"] is True
     w.set_flags("customer-a", {"idor_orders": False})
-    assert w.sites["customer-a"].flags["idor_orders"] is False
+    assert flags_of(w, "customer-a")["idor_orders"] is False
     w.set_flags("customer-a", {"login_rate_limit_off": True})
     w.reset_demo("customer-a")
-    assert w.sites["customer-a"].flags == {
+    assert flags_of(w, "customer-a") == {
         "idor_orders": True,
         "login_rate_limit_off": False,
         "weak_password_reset": False,
@@ -121,12 +134,12 @@ def test_unknown_flag_rejected(tmp_path):
 def test_fix_flips_flag_and_clears_vulnerability(tmp_path):
     w = world(tmp_path)
     wait(w, w.start_run("customer-a", RunOptions()))
-    rev_before = w.sites["customer-a"].code_revision
+    rev_before = w.sites["customer-a"].meta()["code_revision"]
     result = w.fix("customer-a", "SCN-IDOR-001")
     assert result["flag"] == "idor_orders"
     assert result["fixed"] is True and result["verdict"] == "not_reproduced"
-    assert w.sites["customer-a"].flags["idor_orders"] is False
-    assert w.sites["customer-a"].code_revision != rev_before
+    assert flags_of(w, "customer-a")["idor_orders"] is False
+    assert w.sites["customer-a"].meta()["code_revision"] != rev_before
     vulns = w.data.vulnerabilities("customer-a")["vulnerabilities"]
     assert "SCN-IDOR-001" not in [v["scenario_id"] for v in vulns]
 

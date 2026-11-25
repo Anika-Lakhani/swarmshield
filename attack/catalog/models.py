@@ -39,6 +39,21 @@ class ExpectedSignal(BaseModel):
     owner_is_other: bool = False
 
 
+CheckKind = Literal["idor_cross_user", "missing_attempt_limit", "predictable_reset_token"]
+
+
+class Check(BaseModel):
+    """A multi-step, behaviour-based check (attack/engine/checks.py). Against a live demo app
+    it decides the verdict from what the app actually does; `probe` + `expected_signal`
+    remain the single-request fallback used against simulated sites."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: CheckKind
+    params: dict[str, str | int] = {}
+    max_requests: int = Field(default=20, ge=1, le=40)
+
+
 class Scenario(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -51,6 +66,7 @@ class Scenario(BaseModel):
     preconditions: list[str] = []
     probe: Probe
     expected_signal: ExpectedSignal
+    check: Check | None = None
     severity: Severity
     # Generated scenarios are LLM-drafted data that passed code-side validation; provenance
     # records which model/prompt/run produced them and why.

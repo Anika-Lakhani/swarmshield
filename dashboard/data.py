@@ -80,15 +80,24 @@ class DashboardData:
     def meta(self, customer_id: str) -> dict[str, Any]:
         """Site header: revision and flag state, or a placeholder while the site is down."""
         try:
-            m = self._site_factory(customer_id).meta()
+            site = self._site_factory(customer_id)
+            m = site.meta()
             return {
                 "source": "live",
                 "site_up": True,
+                # "real_app": actual app code under test; "simulated": canned FakeSite responses
+                "target": "real_app" if getattr(site, "live", False) else "simulated",
                 "code_revision": m.get("code_revision"),
                 "flags": m.get("flags", {}),
             }
         except Exception:
-            return {"source": "placeholder", "site_up": False, "code_revision": None, "flags": {}}
+            return {
+            "source": "placeholder",
+            "site_up": False,
+            "target": None,
+            "code_revision": None,
+            "flags": {},
+        }
 
     # -- flags -------------------------------------------------------------------------
 
@@ -106,7 +115,12 @@ class DashboardData:
             for f in self._registry
             if f.customer_id == customer_id
         ]
-        return {"source": meta["source"], "code_revision": meta["code_revision"], "flags": rows}
+        return {
+            "source": meta["source"],
+            "target": meta["target"],
+            "code_revision": meta["code_revision"],
+            "flags": rows,
+        }
 
     # -- events: runs and vulnerabilities ----------------------------------------------
 
@@ -162,9 +176,12 @@ class DashboardData:
         source, events, note = self._swarm_events(customer_id)
         flag_for = {s: f.flag for f in self._registry for s in f.scenario_ids}
         latest: dict[str, dict[str, Any]] = {}
+        steps: dict[tuple[str, str], list] = {}  # (run_id, scenario_id) -> check steps
         for e in events:
             if e["event_type"] == "swarm.verdict":
                 latest[e["scenario_id"]] = e
+            elif e["event_type"] == "swarm.probe":
+                steps[(e["run_id"], e["scenario_id"])] = (e.get("attrs") or {}).get("steps") or []
         vulns = [
             {
                 "scenario_id": sid,
@@ -174,6 +191,9 @@ class DashboardData:
                 "invariant": (e.get("attrs") or {}).get("invariant"),
                 "severity": (e.get("attrs") or {}).get("severity"),
                 "evidence_ref": e.get("evidence_ref"),
+                "mode": (e.get("attrs") or {}).get("mode", "probe"),
+                "notes": (e.get("attrs") or {}).get("notes"),
+                "steps": steps.get((e["run_id"], sid), []),
             }
             for sid, e in latest.items()
             if e["verdict"] == "confirmed"

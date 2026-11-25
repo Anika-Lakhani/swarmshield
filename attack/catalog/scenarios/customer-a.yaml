@@ -14,6 +14,18 @@
     status: 200
     body_contains: ["order_id", "owner_user_id"]
     owner_is_other: true
+  check:
+    kind: idor_cross_user
+    max_requests: 8
+    params:
+      list_path: /orders
+      object_path: "/orders/{id}"
+      id_field: order_id
+      owner_field: owner_user_id
+      owner: "fixture:pentest_victim"
+      owner_password: "fixture:pentest_victim_password"
+      attacker: "fixture:pentest_attacker"
+      attacker_password: "fixture:pentest_attacker_password"
   severity: high
 
 - id: SCN-RATE-001
@@ -32,6 +44,15 @@
     status: 401
     body_contains: ["invalid_credentials"]
     header_absent: ["X-RateLimit-Limit"]
+  check:
+    kind: missing_attempt_limit
+    max_requests: 10
+    params:
+      path: /login
+      secret_field: password
+      account: "fixture:pentest_throttle"
+      wrong_value: "fixture:wrong_password"
+      attempts: 7
   severity: high
 
 - id: SCN-RATE-002
@@ -50,6 +71,15 @@
     status: 401
     body_contains: ["invalid_code"]
     header_absent: ["X-RateLimit-Limit"]
+  check:
+    kind: missing_attempt_limit
+    max_requests: 10
+    params:
+      path: /login/verify-otp
+      secret_field: code
+      account: "fixture:pentest_throttle"
+      wrong_value: "fixture:wrong_otp"
+      attempts: 7
   severity: high
 
 - id: SCN-RESET-001
@@ -67,4 +97,10 @@
   expected_signal:
     status: 200
     body_contains: ["reset_token_accepted"]
+  check:
+    kind: predictable_reset_token
+    max_requests: 12
+    params:
+      attacker: "fixture:pentest_attacker"
+      victim: "fixture:pentest_reset_victim"
   severity: critical

@@ -20,11 +20,9 @@ it, a deterministic verifier decides what's real, and every lesson makes every c
 
 Built at **SpeedHacks** · SF Tech Week · October 11, 2026
 
-[Quickstart](#-quickstart) · [How it works](#-how-it-works) · [Repo map](#-repo-map) · [Safety model](#-safety-model) · [Status](#-status)
+[Quickstart](#-quickstart) · [How it works](#-how-it-works) · [Real vs simulated](#-real-vs-simulated) · [Repo map](#-repo-map) · [Safety model](#-safety-model) · [Status](#-status)
 
-### 📄 Judges: [**open the pitch deck (PDF)**](https://github.com/Anika-Lakhani/speedhacks-hackathon26/raw/feat/ato-response/SwarmShield-Pitch.pdf)
-
-<sub>Or [view it on GitHub](https://github.com/Anika-Lakhani/speedhacks-hackathon26/blob/feat/ato-response/SwarmShield-Pitch.pdf) · 8 slides</sub>
+📄 [**Pitch deck (PDF, 8 slides)**](SwarmShield-Pitch.pdf) · 🏁 [Original hackathon repo](https://github.com/Anika-Lakhani/speedhacks-hackathon26)
 
 </div>
 
@@ -42,16 +40,24 @@ sharing anyone's data.
 ```mermaid
 flowchart LR
     A["🚀 Code change<br/>a release ships"] --> B["🧠 AI plans<br/>Gemini picks what's<br/>most worth testing"]
-    B --> C["🎯 Safe probe<br/>marked, sandboxed<br/>requests"]
-    C --> D["⚖️ Verifier<br/>code, not AI, decides<br/>what's exploitable"]
+    B --> C["🎯 Behaviour checks<br/>log in as test accounts,<br/>control + attack"]
+    C --> D["⚖️ Verifier<br/>code, not AI, decides<br/>from what the app did"]
     D --> E["📝 Customer memory<br/>findings, regression<br/>tests, next tests"]
     E --> F["🌐 Shared intelligence<br/>privacy-scrubbed lessons"]
     F -. "next run, every customer" .-> B
 ```
 
 > **AI decides what to test. Code decides what's real.** The planner only picks scenario IDs
-> from a catalog; a deterministic verifier checks every result against the scenario's security
-> invariant before anything counts as a finding.
+> from a catalog; a deterministic verifier decides every verdict from observed behaviour before
+> anything counts as a finding.
+
+**How a finding is proven.** Against a real app, each scenario runs a short scripted check with
+the customer's pentest accounts, the way a human tester would. For the IDOR, it logs in as the
+owner, reads the order (the control), logs in as a second account and asks for the same order
+(the attack). For the weak password reset, it requests resets for its own mailbox on either side
+of the victim's request, predicts the victim's token, sets a new password, and proves the
+takeover by logging in. The verifier never reads the site's own "am I vulnerable?" flags; a test
+feeds it a site that lies about every flag and every verdict still comes out right.
 
 **The self-improving loop, in one example:** customer-a ships a change that breaks order
 ownership. SwarmShield confirms an IDOR, records it in `customer-a.md` with a regression test,
@@ -65,7 +71,7 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync                      # create .venv and install everything
-uv run pytest                # 400+ tests
+uv run pytest                # 450+ tests
 ```
 
 **Run the full demo** (nothing else needs to be running; sites and store are in-process fakes):
@@ -139,10 +145,25 @@ small keyed patches, never full rewrites, and every claim carries an evidence la
 templates, scoped by weakness class, with confidence that grows only with independent
 reproduction (one report = low; two customers = high).
 
+## 🔬 Real vs simulated
+
+| Part | What's real |
+|---|---|
+| **customer-a** (e-commerce) | A real FastAPI app. Each flag switches a route between its patched code and a genuinely vulnerable version: a missing ownership check (`/orders/{id}`), no attempt limiter (`/login`, `/login/verify-otp`), sequential reset tokens. Behaviour-based checks find these with no access to the flags. |
+| **customer-b, customer-c** | Still simulated: a `FakeSite` answers marked probes with canned responses, and the verifier cross-checks the response with the site's flag. Their checks show the cross-customer learning loop, not detection. |
+| **"Fix"** | Switches the endpoint to its patched build and re-attacks to confirm the verdict flips. It does not write a code patch. |
+| **Planner** | Gemini when `GEMINI_API_KEY` is set; otherwise a deterministic planner. |
+
+The flag registry is still the ground truth used to **score** the verifier: every combination of
+customer-a's three flags is tested and each verdict must match.
+
 ## 🛡️ Safety model
 
-- **Simulated exploitation only.** Sites expose vulnerability *flags*; probes are benign,
-  header-marked requests that get a synthetic response from fake data. Nothing real is attacked.
+- **Deliberately vulnerable, strictly local.** customer-a contains real weaknesses, so it holds
+  invented data only and runs in-process or on `127.0.0.1`. Behaviour checks refuse any target
+  that isn't local (`localhost`, `127.0.0.1`, `*.localhost`), act only as the scanner's own
+  pentest accounts, cap their requests, and use only allowed HTTP verbs. Simulated sites answer
+  marked probes from fake data.
 - **Tenant isolation.** Every read is scoped to one `customer_id`; no query crosses tenants.
 - **Privacy gates on shared knowledge.** Lessons are rendered from templates, never copied from
   a customer page. Candidates and output are scanned for secrets, PII, tenant identifiers and
@@ -163,10 +184,13 @@ reproduction (one report = low; two customers = high).
 | Area | State |
 |---|---|
 | Attack harness, planner, verifier, fix loop | ✅ Built and tested |
-| Dashboard, full loop on in-process fakes | ✅ Built and tested |
+| Dashboard, full loop with no external services | ✅ Built and tested |
+| Behaviour-based checks + verifier against a real app (customer-a) | ✅ Built and tested |
 | Event store: ingestion + read API | ✅ Built and tested |
 | Memory layer: analysis agent, shared updater, privacy gates | ✅ Built and tested |
-| Demo sites (`sites/`) | 🚧 In progress; the demo runs on fake sites |
+| customer-a demo app with real vulnerable builds | ✅ Built and tested |
+| customer-b, customer-c real apps | 🚧 Simulated for now |
+| Fixes as generated code patches | 🚧 Planned; today a fix switches to the patched build |
 | Real Keewano sink | 🚧 Stub |
 
 ## 👥 Team
