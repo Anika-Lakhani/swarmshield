@@ -48,9 +48,14 @@ class GeminiBase:
         load_dotenv()
         self.model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
         if client is None:
+            api_key = os.environ.get("GEMINI_API_KEY")
+            if not api_key:
+                # Fail before constructing the SDK client: a half-built genai.Client logs
+                # "Task exception was never retrieved" tracebacks when it is collected.
+                raise RuntimeError("GEMINI_API_KEY is not set")
             from google import genai
 
-            client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+            client = genai.Client(api_key=api_key)
         self.client = client
 
     def _cost(self, usage: Any) -> float:
