@@ -74,16 +74,51 @@ uv sync                      # create .venv and install everything
 uv run pytest                # 540+ tests
 ```
 
-**Run the full demo** (nothing else needs to be running; sites and store are in-process fakes):
+**Run the full demo.** All three demo apps run inside the dashboard, so nothing else needs to
+be running:
 
 ```sh
 SWARMSHIELD_SHARE_MODE=auto uv run uvicorn dashboard.app:create_demo_app --factory --port 8000
 ```
 
-Open <http://localhost:8000>, pick a customer, hit **Run**, and watch the verdicts land, the
-customer's memory update, and the lesson appear in shared intelligence. For the live Gemini
-planner, put `GEMINI_API_KEY=...` in a `.env` file at the repo root (it's gitignored); without it,
-the dashboard falls back to a deterministic planner.
+For the live Gemini planner and patcher, put `GEMINI_API_KEY=...` in a `.env` file at the repo
+root (it's gitignored) and add `--env-file .env` after `uv run`. Without it, the dashboard uses a
+deterministic planner and hand-written reference patches.
+
+### 🎬 Demo walkthrough (about 3 minutes)
+
+Each customer starts with one weakness switched on. Open <http://localhost:8000>.
+
+1. **customer-a (shop): find, prove, fix, prove the fix.**
+   - Open customer-a and hit **Run security scan**. Within seconds: *Customers can read other
+     customers' orders*.
+   - Expand **How it was proven**: the owner test account reads order 1090 (control), then a
+     second test account requests the same order and gets it. Five real requests against the
+     real app.
+   - Click **Propose code fix**. You get a diff of `get_order` that has already passed the code
+     checks (stays inside the function, no new imports, no dangerous calls).
+   - Click **Approve & deploy patch**. The app redeploys and is attacked again: *not
+     reproduced ✓ · 3 other checks unchanged*. The `idor_orders` flag still selects the
+     vulnerable build, so the patched code is what holds. A patch that fails or breaks another
+     check is rolled back.
+2. **customer-b (SaaS dashboard): the lesson travels.** Scroll to **Shared intelligence** and
+   note `SI-object_access_authz`. Run customer-b: *One company can read another company's
+   billing account*, the same class of bug in a multi-tenant shape. The shared lesson's version
+   and source count go up.
+3. **customer-c (content site): a different class of bug.** Run customer-c: *Search box can run
+   database commands*. The proof is a three-request differential: a no-match term returns
+   nothing, the same term plus an always-true condition returns 5 articles (including 2
+   unpublished drafts), and an always-false one returns nothing. Propose and deploy the fix to
+   swap in a parameterised query.
+
+Each run also updates that customer's memory page (`memory/customer-*.md`) live from the event
+stream.
+
+> **Note:** demo runs write to the checked-in `memory/` pages. To start fresh, stop the server
+> and run `git checkout -- memory/ && git clean -fdq memory/`. To reset just one customer's code
+> and flags, `POST /api/customer/<id>/reset`.
+
+The narrated video version is in [`pitch/demo-video-script.md`](pitch/demo-video-script.md).
 
 <details>
 <summary><b>More commands</b></summary>
