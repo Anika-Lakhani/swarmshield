@@ -1,6 +1,6 @@
 # SwarmShield — Pitch Deck Content
 
-> Original source content used for the Lovable draft. The current deck lives in `pitch/deck/` (Claude Slides artifact); this file is kept for reference.
+> Original source content used for the Lovable draft. The editable deck is `pitch/deck-app/` (rebuilt from the Lovable export). `pitch/deck/` holds the later Claude Slides version; this file is kept for reference.
 > Source content for the SpeedHacks 2026 pitch deck. Each `## Slide` section is one slide.
 > **On-slide copy** is what appears on the slide. **Visual** describes the layout.
 > **Speaker notes** go in the slide's presenter notes, not on the slide.
@@ -131,13 +131,13 @@ Under the hood: Keewano stores every event and each customer's security memory. 
 
 - Headline: Live today. Autonomous tomorrow.
 - Three-stage roadmap:
-  - **TODAY (MVP)** — Finds, proves and patches weaknesses on every change. Nothing deploys without your approval.
+  - **TODAY (MVP)** — Finds, proves and patches weaknesses on every change, with your approval.
   - **NEXT** — Fix pull requests on your own repos, from a parallel swarm of agents.
   - **VISION** — A fully autonomous loop: find → fix → verify → learn.
 - "What's still demo" box (small, honest):
   - Targets are our own three apps: real vulnerable code, invented data
-  - Patches deploy to an in-memory copy, not a pull request
-  - One planner agent today; the parallel swarm is next
+  - Patches deploy to an in-memory copy of the app, not a pull request
+  - Single planner agent today; parallel swarm is next
   - Live: 9 weaknesses across 3 apps, each proven by real requests and re-proven after the fix
 
 **Visual**

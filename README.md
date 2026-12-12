@@ -22,7 +22,7 @@ Built at **SpeedHacks** · SF Tech Week · October 11, 2026
 
 [Quickstart](#-quickstart) · [How it works](#-how-it-works) · [Real vs simulated](#-real-vs-simulated) · [Repo map](#-repo-map) · [Safety model](#-safety-model) · [Status](#-status)
 
-📄 [**Pitch deck (PDF, 8 slides)**](SwarmShield-Pitch.pdf) · 🏁 [Original hackathon repo](https://github.com/Anika-Lakhani/speedhacks-hackathon26)
+📄 [**Pitch deck (PDF, 8 slides)**](SwarmShield-Pitch.pdf) · 🖥️ [Editable deck](pitch/deck-app/) · 🏁 [Original hackathon repo](https://github.com/Anika-Lakhani/speedhacks-hackathon26)
 
 </div>
 
@@ -160,7 +160,7 @@ uv run python -m distill.integrations.darwin
 | [`distill/`](distill/) | Dev C | Customer-analysis agent, shared updater, privacy gates, Darwin integration |
 | [`memory/`](memory/) | Dev C | `customers/customer-X.md` memory pages and `shared-intelligence.md` |
 | [`docs/`](docs/) | All | Specs; start with [`swarmshield-mvp-overview.md`](docs/swarmshield-mvp-overview.md) |
-| [`pitch/`](pitch/) | All | Pitch deck and logo |
+| [`pitch/`](pitch/) | All | Pitch deck (editable app in `pitch/deck-app/`), demo script and logo |
 
 ## 🧠 The memory layer
 

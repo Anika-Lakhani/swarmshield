@@ -1,10 +1,10 @@
 # SwarmShield: Demo Video Script
 
 **Target length:** about 4:45 (hard limit 5:00), roughly 680 spoken words at a relaxed pace.
-**Format:** deck, then the live dashboard across all three demo apps, then the deck again.
+**Format:** deck (`pitch/deck-app`, see its README), then the live dashboard across all three demo apps, then the deck again.
 Screen-record the deck in Present mode and the dashboard in a browser.
-**Speakers:** written for one narrator. To split it: Anika (slides 1–5), Eleyn (live demo),
-Sriya (slides 6–10). Adjust to who built what.
+**Speakers:** written for one narrator. To split it: Anika (slides 1–4), Eleyn (live demo),
+Sriya (slides 5–8). Adjust to who built what.
 
 `[SLIDE]` = what's on screen · `[DO]` = action during recording · spoken lines are plain text.
 Fill every `[X]` with a real number from your rehearsal run.
@@ -40,16 +40,16 @@ Fill every `[X]` with a real number from your rehearsal run.
 | Time | Section | Screen |
 |---|---|---|
 | 0:00–0:15 | Hook | Slide 1 |
-| 0:15–0:45 | Problem | Slides 2–3 |
-| 0:45–1:10 | Solution | Slide 4 |
-| 1:10–1:25 | How it works | Slide 5 |
+| 0:15–0:45 | Problem | Slide 2 |
+| 0:45–1:10 | Solution | Slide 3 |
+| 1:10–1:25 | How it works | Slide 4 |
 | 1:25–2:35 | **Demo 1:** customer-a, find → prove → patch → re-prove | Dashboard |
 | 2:35–3:05 | **Demo 2:** customer-b, the lesson travels | Dashboard |
 | 3:05–3:30 | **Demo 3:** customer-c, a different class of bug | Dashboard |
-| 3:30–3:55 | How we built it | Slides 6–7 |
-| 3:55–4:15 | What's real today | Slide 8 |
-| 4:15–4:35 | Market | Slide 9 |
-| 4:35–4:45 | Close | Slide 10 |
+| 3:30–3:55 | How we built it | Slide 5 |
+| 3:55–4:15 | What's real today | Slide 6 |
+| 4:15–4:35 | Market | Slide 7 |
+| 4:35–4:45 | Close | Slide 8 |
 
 ---
 
@@ -66,15 +66,11 @@ Congrats, you just raised your Series A. New office. Dental insurance. Your firs
 
 Enterprise buyers require SOC 2, so you hire one security person, and they can afford one
 pentest a year: six to ten weeks, about eighteen thousand dollars. Meanwhile you ship every day,
-and nearly half of AI-written code has security flaws.
-
-`[SLIDE 3]`
-
-Attackers move in hours. Defenders test
+and nearly half of AI-written code has security flaws. Attackers move in hours. Defenders test
 once a year.
 
 ### 0:45 Solution
-`[SLIDE 4]`
+`[SLIDE 3]`
 
 SwarmShield turns that annual pentest into a background process. It attacks every release,
 proves what's real, drafts the fix, and proves the fix worked. And every lesson it learns tests
@@ -82,7 +78,7 @@ every other customer, so it gets smarter with each run. A pentest firm starts fr
 time. We never do.
 
 ### 1:10 How it works
-`[SLIDE 5]`
+`[SLIDE 4]`
 
 The rule that runs the whole system: AI decides what to test. Code decides what's real. Let me
 show you on three different apps.
@@ -151,18 +147,16 @@ SQL.
 Same loop: the patch swaps in a parameterised query, and the re-attack comes back clean.
 
 ### 3:30 How we built it
-`[SLIDE 6]`
+`[SLIDE 5]`
 
 Under the hood, the AI never touches anything directly. It picks from allowlisted scenarios,
 budgets are enforced in code, and every check refuses anything that isn't a local test target.
-`[SLIDE 7]`
-
 Every event lands in a per-customer store that no query can cross, and every finding replays
 from stored evidence. We even test the verifier against an app that lies about its own
 configuration, and the verdicts still come out right.
 
 ### 3:55 What's real today
-`[SLIDE 8]`
+`[SLIDE 6]`
 
 To be clear about what's real: everything you just saw runs end to end today. The attacks are
 real requests against real apps with real vulnerable code, and the patches are real code
@@ -171,14 +165,14 @@ patches deploy to an in-memory copy rather than opening a pull request, and it's
 agent rather than a full parallel swarm. Next: fix PRs on your actual repo, approved by a human.
 
 ### 4:15 Market
-`[SLIDE 9]`
+`[SLIDE 7]`
 
 We sell to Series A-to-C B2B SaaS at their first enterprise deal, starting with fintech and
 healthtech. Pentesting and attack simulation is about a three-billion-dollar market today,
 heading to eight billion by 2030. AI made shipping ten times faster; security didn't keep up.
 
 ### 4:35 Close
-`[SLIDE 10]`
+`[SLIDE 8]`
 
 Attackers move in hours. With SwarmShield, so do defenders. A security team of one gets a swarm.
 
@@ -190,8 +184,8 @@ Attackers move in hours. With SwarmShield, so do defenders. A security team of o
   invented data, in-memory deploys, one planner agent. Also say "offline planner" if Gemini
   isn't on.
 - **If you're over 5:00, cut in this order:** the optional customer-c patch → the lying-app line
-  on slide 7 → the rollback sentence in Demo 1 → the second sentence of the Solution.
+  on slide 5 → the rollback sentence in Demo 1 → the second sentence of the Solution.
 - **If something goes wrong live:** every customer page has a reset (`POST /api/customer/<id>/reset`)
   that restores the original code and flags. Restarting the server also works.
-- **The deck PDF** (`SwarmShield-Pitch.pdf`) was exported before slide 8 was updated; re-export it
-  from the deck before sharing.
+- **The deck PDF** (`SwarmShield-Pitch.pdf`) predates the slide 6 update. Re-export it from the deck
+  app (Export → Print / PDF) before sharing.
