@@ -13,10 +13,10 @@ from swarm.attack import AttackSwarm
 from swarm.checks import run_check
 from swarm.client import AgentClient, Budget, BudgetExceeded, CheckAborted, redact
 from swarm.fixes import REFERENCE_FIXES
-from swarm.heal import Draft, locate, review
+from swarm.heal import Draft, locate, replace_function, review
 from swarm.log import SwarmLog
 from swarm.regression import write_test
-from swarm.target import TARGETS_DIR, load_target
+from swarm.target import TARGETS_DIR, load_pushes, load_target
 from tests.swarm.fake_api import fake_api
 
 ALL = frozenset(s.id for s in load_target("vampi").scenarios)
@@ -44,7 +44,7 @@ def client(target, log, scenario_id, app, budget=None):
 
 def test_target_file_is_valid_and_local(target):
     assert target.base_url.startswith("http://127.0.0.1:")
-    assert len(target.scenarios) == 6
+    assert len(target.scenarios) == 8
     assert "/createdb" in target.out_of_scope
     assert {s.id for s in target.scenarios} == set(REFERENCE_FIXES["vampi"])
 
@@ -201,3 +201,17 @@ def test_reference_fixes_pass_review_against_the_pinned_source(target):
 def test_generated_regression_tests_are_valid_python(target):
     for s in target.scenarios:
         ast.parse(write_test(target, s))
+
+
+def test_scripted_pushes_replace_one_function_and_stay_in_scope(target):
+    root = TARGETS_DIR / "vampi" / "upstream"
+    if not root.exists():
+        pytest.skip("VAmPI is not set up (uv run python -m swarm setup vampi)")
+    guarded = {(s.fix.file, s.fix.function) for s in target.scenarios}
+    for push in load_pushes("vampi"):
+        assert (push.file, push.function) in guarded, push.id
+        source = (root / push.file).read_text()
+        out = replace_function(source, push.function, push.code)
+        assert out != source and "vuln" not in push.code
+        ast.parse(out)
+        assert locate(out, push.function).source.strip() == push.code.strip()

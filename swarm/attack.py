@@ -134,7 +134,9 @@ class AttackSwarm:
 
     # --- recon ---------------------------------------------------------------------------
 
-    def recon(self) -> list[TargetScenario]:
+    def recon(self, touched: set[tuple[str, str]] = frozenset()) -> list[TargetScenario]:
+        """Map the API and assign scenarios. `touched` = (file, function) pairs a code change
+        modified: scenarios whose code it touched go first in their specialist's queue."""
         scout = self.agents["scout"]
         scout.status, scout.current = "working", "reading the OpenAPI spec"
         self.on_change()
@@ -155,6 +157,12 @@ class AttackSwarm:
             self.log.note("Scout", f"recon cut short: {e}")
         scout.requests = len(c.steps)
         in_scope = [s for s in self.target.scenarios if s.endpoint in endpoints]
+        hot = [s for s in in_scope if (s.fix.file, s.fix.function) in touched]
+        in_scope = hot + [s for s in in_scope if s not in hot]
+        for s in hot:
+            self.log.plan("Orchestrator",
+                          f"The change touched {s.fix.file}:{s.fix.function}() → {s.id} first",
+                          {"priority": s.id})
         for s in self.target.scenarios:
             if s not in in_scope:
                 self.log.note("Scout", f"{s.endpoint} not in the spec; skipping {s.id}")

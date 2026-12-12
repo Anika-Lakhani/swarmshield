@@ -200,6 +200,27 @@ def login_enumeration(c: AgentClient, s: TargetScenario) -> CheckResult:
                        chain + ["Both got the same answer"], decisive)
 
 
+def canary_in_listing(c: AgentClient, s: TargetScenario) -> CheckResult:
+    """Store a private object with a unique secret, then look for it in a public listing."""
+    t_owner = c.account(_name("ivy"), _pw(), "Ivy")
+    title, canary = f"ss-book-{secrets.token_hex(3)}", f"canary-{secrets.token_hex(6)}"
+    r = c.call("POST", s.params["create_path"], json={"book_title": title, "secret": canary},
+               token=t_owner, note="Ivy stores a book with a private secret")
+    if r.status >= 400:
+        raise CheckAborted(f"could not create the control object ({r.status})")
+    r = c.call("GET", s.params["list_path"], note="read the public listing, without logging in")
+    decisive = len(c.steps) - 1
+    chain = ["Signed up test account Ivy", "Ivy stored a book with a private secret",
+             f"Read {s.params['list_path']} without logging in"]
+    if r.status == 200 and canary in str(r.body):
+        return CheckResult(Verdict.CONFIRMED, "the public listing includes private secrets",
+                           chain + ["Ivy's secret is in the public listing"], decisive)
+    if r.status == 200 or r.status in (401, 403):
+        return CheckResult(Verdict.NOT_REPRODUCED, "no secrets in the listing",
+                           chain + ["No secrets in the listing"], decisive)
+    return CheckResult(Verdict.INCONCLUSIVE, f"unexpected response {r.status}", chain, decisive)
+
+
 CHECKS: dict[str, Callable[[AgentClient, TargetScenario], CheckResult]] = {
     "bola_object_read": bola_object_read,
     "password_change_other": password_change_other,
@@ -207,6 +228,7 @@ CHECKS: dict[str, Callable[[AgentClient, TargetScenario], CheckResult]] = {
     "sqli_path_boolean": sqli_path_boolean,
     "sensitive_field_exposure": sensitive_field_exposure,
     "login_enumeration": login_enumeration,
+    "canary_in_listing": canary_in_listing,
 }
 
 

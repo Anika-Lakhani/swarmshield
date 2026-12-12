@@ -24,7 +24,9 @@ def fake_api(safe: frozenset[str] = frozenset()) -> FastAPI:
 
     @app.get("/users/v1")
     def all_users():
-        return {"users": [{"username": u} for u in users]}
+        leak = "VMP-EXPO-002" not in safe
+        return {"users": [{"username": u, **({"password": d["password"]} if leak else {})}
+                          for u, d in users.items()]}
 
     @app.get("/users/v1/_debug")
     def debug():
@@ -87,7 +89,9 @@ def fake_api(safe: frozenset[str] = frozenset()) -> FastAPI:
 
     @app.get("/books/v1")
     def all_books():
-        return {"Books": [{"book_title": t} for t in books]}
+        leak = "VMP-EXPO-003" not in safe
+        return {"Books": [{"book_title": t, **({"secret": b["secret"]} if leak else {})}
+                          for t, b in books.items()]}
 
     @app.post("/books/v1")
     async def add_book(request: Request):

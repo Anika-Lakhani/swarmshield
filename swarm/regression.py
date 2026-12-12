@@ -137,6 +137,14 @@ BODIES = {
         user, pw, token = account("hal")
         self.assertTrue(token, "a correct login still returns a token")
 ''',
+    "canary_in_listing": '''    def test_listing_has_no_secrets(self):
+        _, _, owner = account("ivy")
+        title, secret = "ss-book-" + secrets.token_hex(3), "canary-" + secrets.token_hex(6)
+        call("POST", "{create_path}", {{"book_title": title, "secret": secret}}, owner)
+        status, body = call("GET", "{list_path}")
+        self.assertEqual(status, 200, "the listing still works")
+        self.assertNotIn(secret, json.dumps(body), "a private secret is in the public listing")
+''',
 }
 
 FOOTER = '''

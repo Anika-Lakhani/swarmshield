@@ -110,11 +110,30 @@ erev0s, running on `127.0.0.1` as its own process. In about 20 seconds:
 3. The **healer team** takes over: the Drafter writes a fix to the one function at fault, the
    Reviewer checks it, the Tester writes a regression test that must **fail on the old code**,
    and the Verifier restarts the app, attacks it again, runs every earlier test, and commits.
-4. You approve once, and a pull request opens: one commit per fix, each with its proof, its
-   test and its re-attack result (locally, on the `swarmshield/mission-<id>` branch of
-   `targets/vampi/work`; description saved under `.data/prs/`).
+4. You approve once (**Approve & merge**): the fixes merge into the deployed app and it
+   restarts. One commit per fix, each with its proof, its test and its re-attack result (on
+   `swarmshield/main` in `targets/vampi/work`; the PR description is saved under `.data/prs/`).
 
-The CLI does the same without the UI: `uv run python -m swarm run vampi --approve`.
+**Then keep shipping (the self-iterating loop).** Flip the merge switch to **Autopilot** and
+press **Ship new code**. That simulates a developer pushing to the running app; the scripted
+pushes in [`targets/vampi/pushes.yaml`](targets/vampi/pushes.yaml) either add a new bug ("add
+account details to the user directory" leaks passwords) or quietly undo an earlier fix ("refactor:
+simplify the book lookup" brings BOLA back). Each push starts the swarm on its own:
+
+- Scout first runs the regression tests earlier fixes left behind ("5/6 pass; failing:
+  test_VMP-BOLA-001.py"), and the orchestrator sends the specialist for the code the push touched
+  in first.
+- The healers fix it with the same bar as before, plus: every regression test that passed before
+  the fix must still pass after it.
+- Autopilot merges and redeploys **only** when every proven finding got a fully verified fix.
+  Anything less is held for a human, in either mode.
+
+Tick **Keep shipping** and it runs hands-free: push → attack → heal → merge → next push, with
+each release on the timeline (proven, fixed, who merged, seconds from push to fix: about 7–9 s
+per push with the demo's pacing). **Reset to upstream** starts over; every server start does too.
+
+The CLI does the same without the UI: `uv run python -m swarm run vampi --approve` (one
+mission, human gate) or `uv run python -m swarm loop vampi` (autopilot through every push).
 
 ### 🎬 Our three demo apps (about 3 minutes)
 
@@ -286,7 +305,8 @@ independent reproductions raise the lesson's confidence to high.
 | Code-patch fixes: draft, validate, review, deploy, re-attack, roll back | ✅ Built and tested |
 | Swarm engine against a third-party app (VAmPI): parallel attackers, healer team, regression tests, local PR | ✅ Built and tested (end to end in CI) |
 | Mission control UI | ✅ Built |
-| Pull requests on GitHub (today: a local branch + description) | 🔜 Next |
+| Release loop: simulated developer pushes, regression suite, autopilot merge with a human fallback | ✅ Built and tested (end to end in CI) |
+| Real pushes (a git webhook) and pull requests on GitHub (today: simulated pushes, a local merge + description) | 🔜 Next |
 | Real Keewano sink | 🚧 Stub |
 
 ## 👥 Team

@@ -3,7 +3,11 @@
     GET  /api/targets                     configured targets and whether each is set up
     POST /api/missions        {target}    start a mission (one at a time)
     GET  /api/missions/{id}?since=N       live state + feed lines from N
-    POST /api/missions/{id}/approve       the human gate: open the (local) pull request
+    POST /api/missions/{id}/approve       the human gate: merge the fixes and redeploy
+    GET  /api/targets/{id}/state          releases, autopilot, the next simulated push
+    POST /api/targets/{id}/ship           simulate a developer push; the swarm runs on it
+    POST /api/targets/{id}/autopilot {on} merge verified fixes without a human
+    POST /api/targets/{id}/reset          back to upstream: no fixes, no pushes
     GET  /api/missions/{id}/events        the mission's events from the store, by agent
 """
 
@@ -12,12 +16,16 @@ from collections import Counter
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from swarm.mission import MissionControl
+from swarm.mission import Busy, MissionControl
 from swarm.target import TargetError, TargetRuntime, list_targets, load_target
 
 
 class StartBody(BaseModel):
     target: str = "vampi"
+
+
+class AutopilotBody(BaseModel):
+    on: bool
 
 
 def register_mission_routes(app: FastAPI, control: MissionControl) -> None:
@@ -40,6 +48,34 @@ def register_mission_routes(app: FastAPI, control: MissionControl) -> None:
                 "setup": f"uv run python -m swarm setup {t.id}",
             })
         return {"targets": out}
+
+    def known(target_id: str) -> str:
+        if target_id not in list_targets():
+            raise HTTPException(404, f"unknown target '{target_id}'")
+        return target_id
+
+    @app.get("/api/targets/{target_id}/state")
+    def target_state(target_id: str):
+        return control.state(known(target_id))
+
+    @app.post("/api/targets/{target_id}/ship")
+    def ship(target_id: str):
+        try:
+            m = control.ship(known(target_id))
+        except (Busy, RuntimeError, TargetError) as e:
+            raise HTTPException(409, str(e)) from e
+        return {"mission_id": m.id}
+
+    @app.post("/api/targets/{target_id}/autopilot")
+    def autopilot(target_id: str, body: AutopilotBody):
+        return control.set_autopilot(known(target_id), body.on)
+
+    @app.post("/api/targets/{target_id}/reset")
+    def reset(target_id: str):
+        try:
+            return control.reset(known(target_id))
+        except Busy as e:
+            raise HTTPException(409, str(e)) from e
 
     @app.post("/api/missions")
     def start(body: StartBody):

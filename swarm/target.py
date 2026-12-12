@@ -33,6 +33,7 @@ CheckKind = Literal[
     "sqli_path_boolean",
     "sensitive_field_exposure",
     "login_enumeration",
+    "canary_in_listing",
 ]
 
 
@@ -125,6 +126,24 @@ def load_target(target_id: str, targets_dir: Path = TARGETS_DIR) -> Target:
     return target
 
 
+class Push(BaseModel):
+    """A simulated developer change: replace one function and commit it to main."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    title: str
+    author: str
+    file: str
+    function: str
+    code: str
+
+
+def load_pushes(target_id: str, targets_dir: Path = TARGETS_DIR) -> list[Push]:
+    path = targets_dir / target_id / "pushes.yaml"
+    return [Push(**row) for row in yaml.safe_load(path.read_text()) or []] if path.exists() else []
+
+
 def list_targets(targets_dir: Path = TARGETS_DIR) -> list[str]:
     return sorted(p.parent.name for p in targets_dir.glob("*/target.yaml"))
 
@@ -171,9 +190,13 @@ class TargetRuntime:
         )
 
     # --- the patchable checkout ----------------------------------------------------------
+    #
+    # `swarmshield/main` is what's "deployed": upstream plus every merged fix and every
+    # (simulated) developer push. Each mission branches from it; approved fixes merge back.
 
-    def prepare_branch(self, branch: str) -> None:
-        """A clean worktree at the pinned commit, on a fresh branch for this mission."""
+    MAIN = "swarmshield/main"
+
+    def _ensure_worktree(self) -> None:
         if not self.is_installed():
             raise TargetError(
                 f"{self.target.name} is not set up. Run: uv run python -m swarm setup "
@@ -181,18 +204,45 @@ class TargetRuntime:
             )
         if not (self.work / ".git").exists():
             _git("worktree", "prune", cwd=self.upstream)
-            _git("worktree", "add", "-q", "-B", branch, str(self.work),
+            _git("worktree", "add", "-q", "-B", self.MAIN, str(self.work),
                  self.target.pinned_commit, cwd=self.upstream)
-        else:
-            _git("checkout", "-q", "-f", "-B", branch, self.target.pinned_commit, cwd=self.work)
-            _git("clean", "-fdq", cwd=self.work)
         _git("config", "user.name", "SwarmShield healer team", cwd=self.work)
         _git("config", "user.email", "healers@swarmshield.localhost", cwd=self.work)
 
+    def reset_main(self) -> None:
+        """Back to the pinned upstream commit: no fixes, no pushes."""
+        self._ensure_worktree()
+        _git("checkout", "-q", "-f", "-B", self.MAIN, self.target.pinned_commit, cwd=self.work)
+        _git("clean", "-fdq", cwd=self.work)
+
+    def branch_from_main(self, branch: str) -> None:
+        self._ensure_worktree()
+        _git("checkout", "-q", "-f", "-B", branch, self.MAIN, cwd=self.work)
+        _git("clean", "-fdq", cwd=self.work)
+
+    def checkout_main(self) -> None:
+        self._ensure_worktree()
+        _git("checkout", "-q", "-f", self.MAIN, cwd=self.work)
+        _git("clean", "-fdq", cwd=self.work)
+
+    def merge_into_main(self, branch: str) -> None:
+        self.checkout_main()
+        _git("merge", "-q", "--ff-only", branch, cwd=self.work)
+
+    def developer_commit(self, rel: str, text: str, message: str, author: str) -> str:
+        """A (simulated) developer pushes straight to main."""
+        self.checkout_main()
+        self.write(rel, text)
+        _git("add", "--", rel, cwd=self.work)
+        _git("commit", "-q", f"--author={author}", "-m", message, cwd=self.work)
+        return self.head()
+
+    def head(self, ref: str = "HEAD") -> str:
+        return _git("rev-parse", "--short", ref, cwd=self.work)
+
     def revision(self) -> str:
-        head = _git("rev-parse", "--short", "HEAD", cwd=self.work)
         dirty = _git("status", "--porcelain", cwd=self.work)
-        return f"{self.target.id}-{head}{'-dirty' if dirty else ''}"
+        return f"{self.target.id}-{self.head()}{'-dirty' if dirty else ''}"
 
     def read(self, rel: str) -> str:
         return (self.work / rel).read_text()
@@ -212,18 +262,21 @@ class TargetRuntime:
     def commit(self, rels: list[str], message: str) -> str:
         _git("add", "--", *rels, cwd=self.work)
         _git("commit", "-q", "-m", message, cwd=self.work)
-        return _git("rev-parse", "--short", "HEAD", cwd=self.work)
+        return self.head()
 
-    def diff_since_pinned(self, stat: bool = False) -> str:
-        args = ["diff", "--stat" if stat else "--patch", self.target.pinned_commit, "HEAD"]
-        return _git(*args, cwd=self.work)
+    def diff(self, base: str, head: str = "HEAD", stat: bool = False) -> str:
+        return _git("diff", "--stat" if stat else "--patch", base, head, cwd=self.work)
 
-    def log_since_pinned(self) -> list[str]:
-        out = _git("log", "--format=%h %s", f"{self.target.pinned_commit}..HEAD", cwd=self.work)
+    def log(self, base: str, head: str = "HEAD") -> list[str]:
+        out = _git("log", "--format=%h %s", f"{base}..{head}", cwd=self.work)
         return [line for line in out.splitlines() if line]
 
     def branch(self) -> str:
         return _git("rev-parse", "--abbrev-ref", "HEAD", cwd=self.work)
+
+    def regression_tests(self) -> list[str]:
+        return sorted(str(p.relative_to(self.work))
+                      for p in (self.work / "tests" / "swarmshield").glob("test_*.py"))
 
     # --- the server ----------------------------------------------------------------------
 

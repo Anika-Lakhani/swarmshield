@@ -150,7 +150,13 @@ def test_mission_control_routes(tmp_path):
     assert client.get("/customers").status_code == 200
     targets = client.get("/api/targets").json()["targets"]
     assert [t["id"] for t in targets] == ["vampi"]
-    assert targets[0]["author"] == "erev0s" and targets[0]["scenarios"] == 6
+    assert targets[0]["author"] == "erev0s" and targets[0]["scenarios"] == 8
+    state = client.get("/api/targets/vampi/state").json()
+    assert state["autopilot"] is False and state["releases"][0]["kind"] == "upstream"
+    assert state["next_push"]["id"] == "PUSH-1"
+    assert client.post("/api/targets/vampi/autopilot", json={"on": True}).json()["autopilot"]
+    assert client.get("/api/targets/nope/state").status_code == 404
+    assert client.post("/api/targets/nope/ship").status_code == 404
     assert client.get("/api/missions/nope").status_code == 404
     assert client.post("/api/missions", json={"target": "nope"}).status_code == 404
     assert client.post("/api/missions/nope/approve").status_code == 404

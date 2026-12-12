@@ -76,6 +76,14 @@ FIXES: dict[str, str] = {
         # Never return passwords, even from the debug endpoint (fixes excessive data exposure).
         return {'username': self.username, 'email': self.email, 'admin': self.admin}
 ''',
+    "VMP-EXPO-002": '''    def json(self):
+        # The user directory never includes passwords (fixes excessive data exposure).
+        return {'username': self.username, 'email': self.email}
+''',
+    "VMP-EXPO-003": '''    def json(self):
+        # Listings never include a book's secret (fixes excessive data exposure).
+        return {'book_title': self.book_title, 'user': self.user.username}
+''',
     "VMP-ENUM-001": '''def login_user():
     request_data = request.get_json()
 

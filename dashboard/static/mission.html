@@ -75,6 +75,22 @@ table.req tr.dec td{color:var(--coral)}
 .pr .big{font-family:var(--display);font-size:22px;font-weight:700}.pr ul{margin:8px 0;padding-left:18px;font:13px var(--mono);color:var(--soft)}
 .summary{font-family:var(--display);font-size:22px;margin:0 0 14px;color:var(--soft)}.summary b{color:var(--ink)}
 .err{background:#2A1414;border:1px solid #6B2323;color:#FFB4B4;border-radius:12px;padding:12px 16px;margin-bottom:14px}
+.control{display:flex;flex-wrap:wrap;gap:18px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin-bottom:14px}
+.seggroup{display:flex;align-items:center;gap:0}.seggroup .lbl{font-family:var(--mono);font-size:11px;letter-spacing:2px;color:var(--muted);margin-right:10px}
+.seg{background:transparent;border:1px solid var(--line);color:var(--soft);padding:7px 14px;font-size:14px}.seg:first-of-type{border-radius:10px 0 0 10px}.seg:last-of-type{border-radius:0 10px 10px 0;border-left:0}
+.seg.on{background:var(--cyan);color:#04111A;border-color:var(--cyan);font-weight:700}
+.shipbox{display:flex;align-items:center;gap:12px}.ship{background:linear-gradient(90deg,#F59E0B,#FBBF24);color:#1A1200;border:0;border-radius:10px;padding:9px 18px;font-weight:700;font-size:15px}
+.ship[disabled]{opacity:.45;cursor:default}.next{color:var(--muted);font-size:13px;max-width:420px}
+.keep{display:flex;align-items:center;gap:6px;color:var(--soft);font-size:14px}.linkish{margin-left:auto;background:none;border:0;color:var(--muted);font-size:13px;text-decoration:underline}.linkish[disabled]{opacity:.4}
+.timeline{margin-bottom:16px}.timeline h3{font-family:var(--mono);font-size:12px;letter-spacing:3px;color:var(--muted);margin:0 0 8px;font-weight:600}
+.rels{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.rel{flex:0 0 250px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--ink)}
+.rel.cur{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}.rel .rn{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;letter-spacing:2px;color:var(--muted)}
+.rel .rt{font-weight:600;font-size:14px;margin:4px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rel .rm{color:var(--muted);font-size:12px}
+.st{font-size:10px;letter-spacing:1px;padding:0 7px;border-radius:99px;border:1px solid var(--line)}.st.fixed{color:var(--mint);border-color:#1D5E4A}.st.clean{color:var(--soft)}
+.st.testing{color:var(--cyan);border-color:var(--cyan)}.st.needs_human{color:var(--amber);border-color:#7A5A10}
+.release{background:linear-gradient(135deg,#2A2110,#141210);border:1px solid #7A5A10;border-radius:16px;padding:14px 18px;margin-bottom:14px}
+.release .big{font-family:var(--display);font-size:22px;font-weight:700}
 @media (max-width:1150px){.board{grid-template-columns:1fr}.feed{height:320px}.hero{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
 </style></head>
 <body>
@@ -91,9 +107,13 @@ const COLORS = { Scout: "#A78BFA", Breaker: "#FF5C5C", Injector: "#FBBF24", Prob
   Drafter: "#34D399", Reviewer: "#60A5FA", Tester: "#FCD34D", Verifier: "#2DD4BF", Orchestrator: "#8A94A6", Human: "#E8ECF2" };
 const ROSTER = [["Scout","recon"],["Breaker","access control"],["Injector","injection"],["Prober","authentication"],["Sifter","data exposure"],
   ["Drafter","writes the fix"],["Reviewer","code rules"],["Tester","writes the test"],["Verifier","re-attacks"]];
-const PHASES = [["recon","RECON"],["attacking","ATTACK"],["healing","HEAL"],["awaiting_approval","APPROVE"],["done","PR"]];
+const RUN = ["starting", "recon", "attacking", "healing"];
+const phases = s => [["recon","RECON"],["attacking","ATTACK"],["healing","HEAL"],
+  ["awaiting_approval", s.autopilot ? "AUTO-MERGE" : "APPROVE"], ["done", s.pr ? "MERGED" : "DONE"]];
+const STATUS = { untested: "untested", testing: "testing", clean: "clean", fixed: "fixed", needs_human: "needs you" };
 const app = document.getElementById("app");
 let state = null, since = 0, feedLines = [], timer = null, polledAt = 0, open = new Set(), seen = new Set();
+let TID = "vampi", current = null, dep = null, keepShipping = false, autoShipFor = null;
 
 const av = (name, size) => el("span", { class: "av", style: `background:${COLORS[name] || "#8A94A6"}` }, name[0]);
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -102,6 +122,7 @@ const clockMs = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0
 async function idle() {
   const { targets } = await api("/api/targets");
   const t = targets.find(x => x.id === "vampi") || targets[0];
+  TID = t.id;
   const go = el("button", { class: "go", disabled: !t.ready }, "Unleash the swarm  ▶");
   go.onclick = async () => {
     go.disabled = true;
@@ -112,7 +133,7 @@ async function idle() {
     el("div", {},
       el("p", { class: "kicker" }, "LIVE TARGET · AN APP WE DIDN'T WRITE"),
       el("h1", {}, "Watch a swarm ", el("span", { class: "grad" }, "break it, then fix it.")),
-      el("p", {}, `Five attack agents map ${t.name}, prove what's really exploitable with real requests, and hand each finding to a healer team that writes the fix, tests it and attacks again. You approve; it opens the pull request.`),
+      el("p", {}, `Five attack agents map ${t.name}, prove what's really exploitable with real requests, and hand each finding to a healer team that writes the fix, tests it and attacks again. You approve, or let autopilot merge it. Then ship new code and watch it all run again.`),
       go,
       el("div", { class: "fine" }, "Runs on 127.0.0.1 only, with the swarm's own throwaway accounts. Fixes stay on a local branch until you approve."),
       t.ready ? null : el("div", { class: "setup" }, "Set the target up first: ", el("code", {}, t.setup))),
@@ -129,6 +150,8 @@ async function idle() {
 }
 
 function start(id) {
+  clearTimeout(timer);
+  current = id;
   state = null; since = 0; feedLines = []; open = new Set(); seen = new Set();
   history.replaceState(null, "", `/?mission=${id}`);
   tick(id);
@@ -137,9 +160,14 @@ function start(id) {
 async function tick(id) {
   try {
     const s = await api(`/api/missions/${id}?since=${since}`);
+    if (id !== current) return;  // a newer mission took over
+    TID = s.target.id;
+    dep = await api(`/api/targets/${TID}/state`);
+    if (id !== current) return;
     feedLines.push(...s.feed); since += s.feed.length; state = s; polledAt = performance.now();
     render();
-    if (["starting", "recon", "attacking", "healing"].includes(s.phase)) timer = setTimeout(() => tick(id), 350);
+    if (RUN.includes(s.phase)) timer = setTimeout(() => tick(id), 350);
+    else maybeAutoShip();
   } catch (e) { app.prepend(el("div", { class: "err" }, e.message)); }
 }
 
@@ -147,15 +175,20 @@ function render() {
   const s = state;
   const fixed = Object.values(s.fixes).filter(f => f.stage === "committed").length;
   const proven = s.findings.length;
-  const running = ["starting", "recon", "attacking", "healing"].includes(s.phase);
+  const running = RUN.includes(s.phase);
+  const PHASES = phases(s);
   const idx = PHASES.findIndex(([k]) => k === s.phase);
-  const kids = [];
+  const kids = [controlBar(), timeline()];
   if (s.error) kids.push(el("div", { class: "err" }, `Mission failed: ${s.error}`));
+  kids.push(releaseBanner(s));
   if (!running && proven) {
     const t = s.timings;
     kids.push(el("p", { class: "summary" },
-      el("b", {}, `${proven} vulnerabilities proven`), ` in ${clock(t.attack_done || 0)}, first at ${clockMs(t.first_finding || 0)} · `,
-      el("b", {}, `${fixed} fixed and re-attacked`), ` by ${clock(t.healed || 0)} · ${s.requests} real requests · ${s.events} events logged`));
+      el("b", {}, `${proven} ${proven === 1 ? "vulnerability" : "vulnerabilities"} proven`), ` in ${clock(t.attack_done || 0)}, first at ${clockMs(t.first_finding || 0)} · `,
+      el("b", {}, `${fixed} fixed and re-attacked`), ` by ${clock(t.healed || 0)}`,
+      s.pr ? el("b", {}, ` · merged by ${s.pr.merged_by}`) : "", ` · ${s.requests} real requests · ${s.events} events logged`));
+  } else if (s.phase === "done" && !s.error) {
+    kids.push(el("p", { class: "summary" }, el("b", {}, "Nothing exploitable in this release"), ` · ${s.requests} real requests · ${s.events} events logged`));
   }
   kids.push(el("div", { class: "phases" }, PHASES.flatMap(([k, label], i) => [
     i ? el("span", { class: "arrow" }, "→") : null,
@@ -166,7 +199,7 @@ function render() {
   kids.push(el("div", { class: "board" }, agentsCol(s), findingsCol(s), feedCol()));
   if (s.phase === "awaiting_approval") kids.push(approveBar(s, fixed));
   if (s.pr) kids.push(prCard(s.pr));
-  app.replaceChildren(...kids);
+  app.replaceChildren(...kids.filter(Boolean));
   const f = app.querySelector(".feed"); if (f) f.scrollTop = f.scrollHeight;
 }
 
@@ -261,26 +294,93 @@ function feedCol() {
 }
 
 function approveBar(s, fixed) {
-  const b = el("button", { class: "go" }, "Approve & open pull request");
+  const b = el("button", { class: "go" }, "Approve & merge");
   b.onclick = async () => { b.disabled = true; try { await post(`/api/missions/${s.id}/approve`); tick(s.id); } catch (e) { b.disabled = false; alert(e.message); } };
   const rejected = Object.values(s.fixes).filter(f => f.stage === "rejected").length;
   return el("div", { class: "approve" },
-    el("div", {}, el("div", { class: "big" }, `${fixed} fixes verified on a sandbox branch`),
-      el("div", { class: "sub" }, `Each one: reviewed, a new test that failed before and passes after, and re-attacked.${rejected ? ` ${rejected} need a human.` : ""} Nothing ships until you approve.`)),
+    el("div", {}, el("div", { class: "big" }, s.hold ? `Autopilot held this for you: ${s.hold}` : `${fixed} ${fixed === 1 ? "fix" : "fixes"} verified on a sandbox branch`),
+      el("div", { class: "sub" }, `Each one: reviewed, a new test that failed before and passes after, and re-attacked.${rejected ? ` ${rejected} need a human.` : ""} Merging redeploys the app; nothing ships until you approve.`)),
     b);
 }
 
 function prCard(pr) {
   const card = el("div", { class: "pr" },
-    el("p", { class: "kicker", style: "color:var(--mint)" }, "PULL REQUEST OPENED (LOCAL)"),
+    el("p", { class: "kicker", style: "color:var(--mint)" }, `PULL REQUEST MERGED BY ${pr.merged_by.toUpperCase()} · APP REDEPLOYED`),
     el("div", { class: "big" }, `#${pr.number} ${pr.title}`),
-    el("div", { class: "meta" }, `${pr.branch} → ${pr.base} · ${pr.commits.length} commits · saved to ${pr.file}`),
+    el("div", { class: "meta" }, `${pr.branch} → ${pr.merged_into} · ${pr.commits.length} commit${pr.commits.length === 1 ? "" : "s"} · description saved to ${pr.file}`),
     el("ul", {}, pr.commits.map(c => el("li", {}, c))));
   const links = el("div", { class: "links" });
   links.append(toggle("pr-body", "Show the description", card), toggle("pr-diff", "Show the full diff", card));
   card.append(links);
   if (open.has("pr-body")) card.append(el("pre", {}, pr.body));
   if (open.has("pr-diff")) card.append(diff(pr.diff));
+  return card;
+}
+
+function controlBar() {
+  if (!dep) return null;
+  const busy = state && (RUN.includes(state.phase) || state.phase === "awaiting_approval");
+  const mode = (on, label) => {
+    const b = el("button", { class: `seg ${dep.autopilot === on ? "on" : ""}` }, label);
+    b.onclick = async () => { dep = await post(`/api/targets/${TID}/autopilot`, { on }); if (!on) keepShipping = false; render(); };
+    return b;
+  };
+  const ship = el("button", { class: "ship", disabled: !!busy }, "Ship new code  ▸");
+  ship.onclick = () => doShip(ship);
+  const keep = el("input", { type: "checkbox", checked: keepShipping, disabled: !dep.autopilot });
+  keep.onchange = () => { keepShipping = keep.checked; autoShipFor = null; render(); maybeAutoShip(); };
+  const reset = el("button", { class: "linkish", disabled: !!busy }, "Reset to upstream");
+  reset.onclick = async () => { await post(`/api/targets/${TID}/reset`); location.href = "/"; };
+  const nxt = dep.next_push;
+  return el("div", { class: "control" },
+    el("div", { class: "seggroup" }, el("span", { class: "lbl" }, "MERGE"), mode(false, "Human approves"), mode(true, "Autopilot")),
+    el("div", { class: "shipbox" }, ship,
+      el("div", { class: "next" }, nxt ? `Simulates a developer push. Next: “${nxt.title}” by ${nxt.author.split(" <")[0]}` : "")),
+    el("label", { class: "keep", title: "Autopilot only: ship the next push a few seconds after each release is fixed" }, keep, "Keep shipping"),
+    reset);
+}
+
+async function doShip(btn) {
+  if (btn) btn.disabled = true;
+  try { const { mission_id } = await post(`/api/targets/${TID}/ship`); start(mission_id); }
+  catch (e) { if (btn) btn.disabled = false; alert(e.message); }
+}
+
+function maybeAutoShip() {
+  if (!keepShipping || !dep || !dep.autopilot || !state || state.phase !== "done" || autoShipFor === state.id) return;
+  autoShipFor = state.id;
+  setTimeout(() => { if (keepShipping && dep.autopilot && state && state.phase === "done") doShip(); }, 3500);
+}
+
+function timeline() {
+  if (!dep) return null;
+  const line = r => r.status === "fixed"
+    ? `${r.proven} proven · ${r.fixed} fixed · merged by ${r.merged_by} ${r.time_to_fix}s after ${r.n ? "the push" : "the scan began"}`
+    : r.status === "clean" ? "tested: nothing exploitable" : r.status === "testing" ? "the swarm is on it…"
+    : r.status === "needs_human" ? `${r.proven} proven · waiting for a human` : "not tested yet";
+  return el("div", { class: "timeline" }, el("h3", {}, "RELEASES"),
+    el("div", { class: "rels" }, dep.releases.map(r => {
+      const b = el("button", { class: `rel ${state && r.mission_id === state.id ? "cur" : ""}` },
+        el("div", { class: "rn" }, r.n === 0 ? "UPSTREAM" : `PUSH ${r.n}`, el("span", { class: `st ${r.status}` }, STATUS[r.status] || r.status)),
+        el("div", { class: "rt", title: r.title }, r.title),
+        el("div", { class: "rm" }, `${r.commit} · ${r.author}`),
+        el("div", { class: "rm" }, line(r)));
+      if (r.mission_id) b.onclick = () => start(r.mission_id);
+      return b;
+    })));
+}
+
+function releaseBanner(s) {
+  if (!s.trigger || s.trigger.kind !== "push") return null;
+  const r = s.release;
+  const card = el("div", { class: "release" },
+    el("p", { class: "kicker", style: "color:var(--amber)" }, `NEW RELEASE · PUSH ${r.n} · THE SWARM STARTED ON ITS OWN`),
+    el("div", { class: "big" }, `“${r.title}”`),
+    el("div", { class: "meta" }, `${r.commit} by ${r.author} (a simulated developer push to the running app)`));
+  const links = el("div", { class: "links" });
+  links.append(toggle("rel-diff", "View the developer's change", card));
+  card.append(links);
+  if (open.has("rel-diff")) card.append(diff(r.diff));
   return card;
 }
 

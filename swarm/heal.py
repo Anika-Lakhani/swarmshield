@@ -14,6 +14,7 @@ Reviewer's rejection goes back to the Drafter once for a revision.
 """
 
 import ast
+import json
 import textwrap
 import threading
 import warnings
@@ -33,6 +34,22 @@ from swarm.log import SwarmLog
 from swarm.regression import test_path, write_test
 from swarm.target import TargetRuntime
 
+# Runs regression test files in the target's own Python; prints {file: passed} as JSON.
+RUNNER = """
+import importlib.util, io, json, sys, unittest
+out = {}
+for i, path in enumerate(sys.argv[1:]):
+    try:
+        spec = importlib.util.spec_from_file_location(f"swarmshield_test_{i}", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        suite = unittest.defaultTestLoader.loadTestsFromModule(mod)
+        out[path] = unittest.TextTestRunner(stream=io.StringIO()).run(suite).wasSuccessful()
+    except Exception:
+        out[path] = False
+print(json.dumps(out))
+"""
+
 SWITCH = "vuln"  # VAmPI's global "be vulnerable" variable; a fix may never depend on it
 
 
@@ -41,6 +58,24 @@ def parse(source: str) -> ast.Module:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SyntaxWarning)
         return ast.parse(textwrap.dedent(source))
+
+
+def run_tests(runtime: TargetRuntime, rels: list[str]) -> dict[str, bool]:
+    """Run regression test files in one process of the target's own Python."""
+    if not rels:
+        return {}
+    out = runtime.run_python(["-c", RUNNER, *rels])
+    try:
+        return json.loads(out.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return dict.fromkeys(rels, False)
+
+
+def replace_function(source: str, name: str, code: str) -> str:
+    """Swap one function's source for `code` (used by the simulated developer pushes)."""
+    fn = locate(source, name)
+    lines = source.splitlines(keepends=True)
+    return "".join(lines[: fn.start_line - 1]) + code + "".join(lines[fn.end_line:])
 
 
 def locate(source: str, name: str) -> FunctionSource:
@@ -190,7 +225,7 @@ class HealerTeam:
         self.drafter = drafter
         self.on_change = on_change
         self.fixes: dict[str, FixState] = {}
-        self.committed_tests: list[str] = []
+        self.suite: list[str] = []  # regression tests on the branch (from earlier releases too)
         self._verify_lock = threading.Lock()
 
     # --- draft, review, write the test (parallel) ----------------------------------------
@@ -254,9 +289,8 @@ class HealerTeam:
 
     # --- verify and commit (serialised) --------------------------------------------------
 
-    def _run_test(self, rel: str) -> bool:
-        out = self.runtime.run_python([rel])
-        return out.returncode == 0
+    def _run_tests(self, rels: list[str]) -> dict[str, bool]:
+        return run_tests(self.runtime, rels)
 
     def _verify(self, p: _Prepared) -> None:
         s = p.finding.scenario
@@ -267,7 +301,10 @@ class HealerTeam:
             files = [s.fix.file, st.test_file]
             self.runtime.write(st.test_file, p.test_source)
             # 1. The new test must catch the bug on the current (vulnerable) code.
-            failed_before = not self._run_test(st.test_file)
+            others = [t for t in self.suite if t != st.test_file]
+            before = self._run_tests([st.test_file, *others])
+            failed_before = not before.get(st.test_file, False)
+            baseline = [t for t in others if before.get(t)]
             st.test_failed_before = failed_before
             if not failed_before:
                 return self._reject(st, files, "the new test passes on the vulnerable code, "
@@ -296,18 +333,20 @@ class HealerTeam:
             self.log.heal("Verifier", "verify", s.id, f"Re-attack blocked: {result.summary}",
                           True, {"requests": len(result.steps)})
             # 3. The new test passes, and so does every earlier one.
-            st.test_passed_after = self._run_test(st.test_file)
+            after = self._run_tests([st.test_file, *baseline])
+            st.test_passed_after = after.get(st.test_file, False)
             if not st.test_passed_after:
                 return self._reject(st, files, "the new test still fails with the fix")
-            broken = [t for t in self.committed_tests if not self._run_test(t)]
-            st.earlier_tests = len(self.committed_tests)
+            broken = [t for t in baseline if not after.get(t)]
+            st.earlier_tests = len(baseline)
             if broken:
                 return self._reject(st, files, f"the fix breaks an earlier fix ({broken[0]})")
             extra = f", {st.earlier_tests} earlier tests still pass" if st.earlier_tests else ""
             st.mark("Verifier", f"New test passes{extra} ✓")
             # 4. Commit to the mission branch.
             st.commit = self.runtime.commit(files, self._message(p.finding, st))
-            self.committed_tests.append(st.test_file)
+            if st.test_file not in self.suite:
+                self.suite.append(st.test_file)
             st.stage = "committed"
             st.mark("Verifier", f"Committed {st.commit}")
             self.log.heal("Verifier", "commit", s.id, f"Committed {st.commit}", True,
@@ -341,6 +380,7 @@ class HealerTeam:
     def heal(self, findings: list[Finding]) -> dict[str, FixState]:
         order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
         findings = sorted(findings, key=lambda f: order[f.scenario.severity])
+        self.suite = self.runtime.regression_tests()
         for f in findings:
             self.fixes[f.scenario.id] = FixState(f.scenario.id, f.scenario.title)
         self.on_change()

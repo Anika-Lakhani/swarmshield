@@ -96,3 +96,28 @@ scenarios:
     check: login_enumeration
     params: {}
     fix: { file: api_views/users.py, function: login_user }
+
+  # Clean in upstream VAmPI; these catch what the simulated developer pushes break.
+  - id: VMP-EXPO-002
+    title: User directory publishes passwords
+    weakness_class: excessive_data_exposure
+    owasp: API3:2023 Broken Object Property Level Authorization
+    severity: critical
+    invariant: Passwords are never returned by the API
+    agent: sifter
+    endpoint: GET /users/v1
+    check: sensitive_field_exposure
+    params: { path: /users/v1, field: password }
+    fix: { file: models/user_model.py, function: json }
+
+  - id: VMP-EXPO-003
+    title: Book listing publishes every book's secret
+    weakness_class: excessive_data_exposure
+    owasp: API3:2023 Broken Object Property Level Authorization
+    severity: high
+    invariant: A book's secret is only ever shown to its owner
+    agent: sifter
+    endpoint: GET /books/v1
+    check: canary_in_listing
+    params: { create_path: /books/v1, list_path: /books/v1 }
+    fix: { file: models/books_model.py, function: json }
