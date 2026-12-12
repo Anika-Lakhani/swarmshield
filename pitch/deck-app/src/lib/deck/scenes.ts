@@ -311,7 +311,7 @@ add("how", "How It Works", "corner", [
 
 const pipeline: [string, string][] = [
   ["Keewano", "Memory + event log for each customer"],
-  ["AI planner", "Ranks scenarios from a fixed catalog"],
+  ["AI planner", "Intelligently generates and ranks scenarios"],
   ["Probe engine", "Sends only allowlisted, benign requests"],
   ["Verifier", "Decides what's real from observed behaviour"],
 ];
