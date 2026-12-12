@@ -16,7 +16,7 @@ it, a deterministic verifier decides what's real, and every lesson makes every c
 ![uv](https://img.shields.io/badge/managed%20with-uv-DE5FE9)
 ![FastAPI](https://img.shields.io/badge/FastAPI-dashboard-009688?logo=fastapi&logoColor=white)
 ![Gemini](https://img.shields.io/badge/planner-Gemini-4285F4?logo=googlegemini&logoColor=white)
-![Local targets only](https://img.shields.io/badge/targets-local%20demo%20apps%20only-2EA44F)
+![Local targets only](https://img.shields.io/badge/targets-localhost%20only-2EA44F)
 
 Built at **SpeedHacks** · SF Tech Week · October 11, 2026
 
@@ -59,6 +59,15 @@ of the victim's request, predicts the victim's token, sets a new password, and p
 takeover by logging in. The verifier never reads the site's own "am I vulnerable?" flags; a test
 feeds it a site that lies about every flag and every verdict still comes out right.
 
+**The swarm (Stage 1).** The [`swarm/`](swarm/) engine attacks an app described by a target file
+(`targets/<id>/target.yaml`: where it comes from, how to reach it, what's in scope, which
+scenarios to run and where each fix belongs). Attackers and healers coordinate through the event
+log rather than by talking to each other: every request, verdict, shared fact and healer step is
+an event in the store, labelled with the agent that produced it, so any run can be audited and
+replayed. Guardrails stay in code: localhost only, allowed verbs only, out-of-scope paths
+refused, a request cap per check and a shared budget per mission, secrets redacted from stored
+evidence, and fixes to the same file verified one at a time.
+
 **The self-improving loop, in one example:** customer-a ships a change that breaks order
 ownership. SwarmShield confirms an IDOR, records it in `customer-a.md` with a regression test,
 and generalizes it into a tenant-neutral lesson. On customer-b's next run, the planner already
@@ -74,10 +83,11 @@ uv sync                      # create .venv and install everything
 uv run pytest                # 540+ tests
 ```
 
-**Run the full demo.** All three demo apps run inside the dashboard, so nothing else needs to
-be running:
+**Run the full demo.** Set up the third-party target once, then start the dashboard. Our three
+demo apps run inside it, and it starts and stops the target for you:
 
 ```sh
+uv run python -m swarm setup vampi   # clones VAmPI at a pinned commit, installs it in its own venv
 SWARMSHIELD_SHARE_MODE=auto uv run uvicorn dashboard.app:create_demo_app --factory --port 8000
 ```
 
@@ -85,9 +95,30 @@ For the live Gemini planner and patcher, put `GEMINI_API_KEY=...` in a `.env` fi
 root (it's gitignored) and add `--env-file .env` after `uv run`. Without it, the dashboard uses a
 deterministic planner and hand-written reference patches.
 
-### 🎬 Demo walkthrough (about 3 minutes)
+### ⚡ The one-minute demo: an app we didn't write
 
-Each customer starts with one weakness switched on. Open <http://localhost:8000>.
+Open <http://localhost:8000> and press **Unleash the swarm**. The target is
+[VAmPI](https://github.com/erev0s/VAmPI), an open-source, deliberately vulnerable REST API by
+erev0s, running on `127.0.0.1` as its own process. In about 20 seconds:
+
+1. **Scout** maps its 14 endpoints from the OpenAPI spec; the orchestrator hands scenarios to
+   four specialists (**Breaker**, **Injector**, **Prober**, **Sifter**), who attack in parallel
+   with their own throwaway accounts. Every request streams into the live log under its agent.
+2. Findings pop in as they're proven, each with its attack chain in plain English, e.g. *Signed
+   up Ann and Ben → Ann stored a private book → Ben asked for it by title → the API handed Ben
+   Ann's secret.* All 6 of VAmPI's targeted weaknesses are proven with real requests.
+3. The **healer team** takes over: the Drafter writes a fix to the one function at fault, the
+   Reviewer checks it, the Tester writes a regression test that must **fail on the old code**,
+   and the Verifier restarts the app, attacks it again, runs every earlier test, and commits.
+4. You approve once, and a pull request opens: one commit per fix, each with its proof, its
+   test and its re-attack result (locally, on the `swarmshield/mission-<id>` branch of
+   `targets/vampi/work`; description saved under `.data/prs/`).
+
+The CLI does the same without the UI: `uv run python -m swarm run vampi --approve`.
+
+### 🎬 Our three demo apps (about 3 minutes)
+
+Each customer starts with one weakness switched on. Open <http://localhost:8000/customers>.
 
 1. **customer-a (shop): find, prove, fix, prove the fix.**
    - Open customer-a and hit **Run security scan**. Within seconds: *Customers can read other
@@ -153,7 +184,9 @@ uv run python -m distill.integrations.darwin
 | Path | Owner | What it does |
 |---|---|---|
 | [`attack/`](attack/) | Dev A | Harness with budgets and approval gates, Gemini planner, probe engine, scenario catalog, verifier, Gemini fix loop |
-| [`dashboard/`](dashboard/) | Dev A | One page per customer: flags, **Run**, live verdicts, **Fix**, memory and shared intelligence |
+| [`swarm/`](swarm/) | Anika | Stage 1 engine: target files, guarded agent client, behaviour checks, attack swarm, healer team, missions |
+| [`targets/`](targets/) | Anika | Third-party targets (VAmPI): target file and localhost launcher; the clone itself is gitignored |
+| [`dashboard/`](dashboard/) | Dev A, Anika | Mission control (`/`), plus one page per demo customer (`/customers`) |
 | [`sites/`](sites/) | Dev B | Three demo customers: e-commerce, SaaS dashboard, CMS (local only) |
 | [`keewano/`](keewano/) | Dev B | Per-tenant event store: ingestion, isolation, paginated read API |
 | [`contracts/`](contracts/) | All | Event schema v1.1, flag registry, verdicts and evidence labels |
@@ -184,6 +217,7 @@ reproduction (one report = low; two customers = high).
 
 | Part | What's real |
 |---|---|
+| **VAmPI** (third party) | Real, and not ours: [erev0s/VAmPI](https://github.com/erev0s/VAmPI) at a pinned commit, run as a separate process on `127.0.0.1` with Flask's debugger off, reached only over HTTP. The swarm proves 6 weaknesses (BOLA, password change for any user, admin via sign-up, SQL injection, passwords in a debug endpoint, username enumeration) from behaviour. VAmPI's global "vulnerable" switch stays on, and the Reviewer rejects any fix that depends on it, so every fix is a code change. Fixes are hand-written reference fixes offline, or Gemini drafts with a key. |
 | **customer-a** (e-commerce) | A real FastAPI app. Each flag switches a route between its patched code and a genuinely vulnerable version: a missing ownership check (`/orders/{id}`), no attempt limiter (`/login`, `/login/verify-otp`), sequential reset tokens. |
 | **customer-b** (multi-tenant SaaS) | A real FastAPI app with two tenant orgs: a missing tenant check (`/api/accounts/{id}`, BOLA), an admin list that checks login but not role (`/admin/users`), and a webhook tester that skips its outbound-URL check (SSRF). Outbound calls go through a simulated network, so the SSRF can only reach fake internal hosts and the app never opens a real socket. |
 | **customer-c** (CMS) | A real FastAPI app: search that pastes input into SQL (on a private, read-only, in-memory SQLite database), comment previews without HTML encoding, and uploads whose filename picks the storage path (on an in-memory virtual filesystem, never the real disk). |
@@ -217,6 +251,11 @@ independent reproductions raise the lesson's confidence to high.
   that isn't local (`localhost`, `127.0.0.1`, `*.localhost`), act only as the scanner's own
   pentest accounts, cap their requests, and use only allowed HTTP verbs. Simulated sites answer
   marked probes from fake data.
+- **Third-party targets run on our terms.** VAmPI is cloned at a pinned commit into a gitignored
+  folder with its own virtualenv, and started by our launcher on `127.0.0.1` with its debugger
+  off. Agents act only through the swarm's own throwaway accounts (they never log in as, or
+  change, an existing user), never touch out-of-scope paths such as VAmPI's database reset, and
+  redact passwords and tokens from everything stored or shown.
 - **Tenant isolation.** Every read is scoped to one `customer_id`; no query crosses tenants.
 - **Privacy gates on shared knowledge.** Lessons are rendered from templates, never copied from
   a customer page. Candidates and output are scanned for secrets, PII, tenant identifiers and
@@ -245,6 +284,9 @@ independent reproductions raise the lesson's confidence to high.
 | customer-b demo app (BOLA, role check, SSRF) with real vulnerable builds | ✅ Built and tested |
 | customer-c demo app (SQL injection, output encoding, upload traversal) with real vulnerable builds | ✅ Built and tested |
 | Code-patch fixes: draft, validate, review, deploy, re-attack, roll back | ✅ Built and tested |
+| Swarm engine against a third-party app (VAmPI): parallel attackers, healer team, regression tests, local PR | ✅ Built and tested (end to end in CI) |
+| Mission control UI | ✅ Built |
+| Pull requests on GitHub (today: a local branch + description) | 🔜 Next |
 | Real Keewano sink | 🚧 Stub |
 
 ## 👥 Team

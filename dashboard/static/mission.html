@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwarmShield · Mission control</title>
+<style>
+:root{--bg:#0B0F17;--panel:#10151F;--card:#151C29;--line:#232B3B;--ink:#E8ECF2;--soft:#BFC7D5;--muted:#8A94A6;--dim:#5B6576;
+  --cyan:#22D3EE;--mint:#34D399;--coral:#FF5C5C;--amber:#FBBF24;--violet:#A78BFA;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;--display:"Space Grotesk",Inter,system-ui,sans-serif}
+*{box-sizing:border-box}html{background:var(--bg)}body{margin:0;min-height:100vh;background:radial-gradient(circle at 100% 0%,#11293A 0%,var(--bg) 900px) no-repeat,var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+a{color:var(--cyan)}button{font:inherit;cursor:pointer}
+header{display:flex;align-items:center;gap:18px;padding:14px 28px;border-bottom:1px solid var(--line)}
+header img{height:30px}header .title{font-family:var(--mono);font-size:13px;letter-spacing:3px;color:var(--cyan)}
+header nav{margin-left:auto;display:flex;gap:18px;font-size:14px}header nav a{color:var(--muted);text-decoration:none}header nav a:hover{color:var(--ink)}
+main{max-width:1440px;margin:0 auto;padding:22px 28px 60px}
+.kicker{font-family:var(--mono);font-size:12px;letter-spacing:3px;color:var(--cyan);margin:0 0 6px}
+/* hero */
+.hero{display:grid;grid-template-columns:1.2fr 1fr;gap:40px;align-items:center;padding:40px 0 20px}
+.hero h1{font-family:var(--display);font-size:56px;line-height:1.05;margin:0 0 12px}
+.hero h1 .grad{background:linear-gradient(90deg,var(--cyan),var(--mint));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--soft);font-size:18px;margin:0 0 22px;max-width:620px}
+.go{background:linear-gradient(90deg,var(--cyan),var(--mint));color:#04111A;border:0;border-radius:14px;padding:16px 30px;font-size:19px;font-weight:700;
+  box-shadow:0 0 40px rgba(34,211,238,.35);transition:transform .15s}.go:hover{transform:translateY(-2px)}.go[disabled]{opacity:.5;transform:none;cursor:default}
+.fine{color:var(--muted);font-size:13px;margin-top:12px}
+.tcard{background:linear-gradient(180deg,#172030,#10151F);border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 24px 48px rgba(0,0,0,.35)}
+.tcard h2{font-family:var(--display);font-size:30px;margin:2px 0 4px}.tcard .by{color:var(--soft)}
+.tcard dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:16px 0 0;font-size:14px}.tcard dt{color:var(--muted)}.tcard dd{margin:0;font-family:var(--mono);font-size:13px}
+.roster{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:3px 12px 3px 4px;font-size:13px;color:var(--soft);background:var(--panel)}
+.av{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;font-weight:700;color:#04111A}
+.setup{background:#2A1A12;border:1px solid #7C3A1E;border-radius:12px;padding:12px 16px;margin-top:14px;font-size:14px}.setup code{font-family:var(--mono)}
+/* run */
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin:6px 0 18px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 18px}
+.stat .v{font-family:var(--display);font-size:34px;font-weight:700;line-height:1.1}.stat .l{color:var(--muted);font-size:13px}
+.stat.timer .v{font-family:var(--mono);font-size:30px}
+.phases{display:flex;gap:6px;align-items:center;margin:0 0 18px;flex-wrap:wrap}
+.ph{font-family:var(--mono);font-size:12px;letter-spacing:1px;padding:4px 12px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+.ph.now{color:var(--bg);background:var(--cyan);border-color:var(--cyan)}.ph.did{color:var(--mint);border-color:#1D5E4A}
+.arrow{color:var(--dim)}
+.board{display:grid;grid-template-columns:290px 1fr 380px;gap:18px;align-items:start}
+.col h3{font-family:var(--mono);font-size:12px;letter-spacing:3px;color:var(--muted);margin:0 0 10px;font-weight:600}
+.agent{display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.agent .av{width:30px;height:30px;font-size:13px;flex:none}.agent.working .av{animation:pulse 1s infinite}
+.agent .n{font-weight:600}.agent .r{color:var(--muted);font-size:12px}.agent .cur{font-size:12px;color:var(--soft);margin-top:2px;min-height:18px}
+.agent .ct{margin-left:auto;text-align:right;font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.agent.done{opacity:.75}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,211,238,.6)}100%{box-shadow:0 0 0 10px rgba(34,211,238,0)}}
+.finding{background:linear-gradient(180deg,#172030,#10151F);border:1px solid var(--line);border-left:4px solid var(--coral);border-radius:16px;padding:16px 18px;margin-bottom:12px}
+.finding.new{animation:pop .45s ease-out}.finding.fixed{border-left-color:var(--mint)}.finding.healing{border-color:var(--cyan);box-shadow:0 0 30px rgba(34,211,238,.18)}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.fhead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.fhead .t{font-family:var(--display);font-size:20px;font-weight:700}
+.sev{font-family:var(--mono);font-size:11px;letter-spacing:1px;padding:1px 8px;border-radius:6px;text-transform:uppercase}
+.sev.critical{background:var(--coral);color:#fff}.sev.high{background:#F97316;color:#fff}.sev.medium{background:var(--amber);color:#1A1200}.sev.low{background:var(--line)}
+.meta{color:var(--muted);font-size:13px;margin:2px 0 8px}
+.chain{list-style:none;padding:0;margin:8px 0;counter-reset:c}
+.chain li{counter-increment:c;position:relative;padding:2px 0 2px 30px;color:var(--soft);font-size:14px}
+.chain li:before{content:counter(c);position:absolute;left:0;top:3px;width:20px;height:20px;border-radius:50%;background:var(--line);color:var(--ink);font-size:11px;display:grid;place-items:center;font-family:var(--mono)}
+.chain li:last-child{color:var(--coral);font-weight:600}.chain li:last-child:before{background:var(--coral)}
+.heal{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.hs{font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+.hs.ok{color:var(--mint);border-color:#1D5E4A;background:#0F2A24}.hs.bad{color:var(--coral);border-color:#6B2323;background:#2A1414}.hs.now{color:var(--cyan);border-color:var(--cyan)}
+.links{display:flex;gap:14px;margin-top:10px;font-size:13px}.links button{background:none;border:0;color:var(--cyan);padding:0}
+pre{background:#070A10;border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow:auto;font:12px/1.5 var(--mono);margin:8px 0 0;max-height:360px}
+.add{color:var(--mint)}.del{color:var(--coral)}.hunk{color:var(--violet)}
+table.req{width:100%;border-collapse:collapse;font:12px var(--mono);margin-top:8px}table.req td{padding:3px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+table.req tr.dec td{color:var(--coral)}
+.feed{background:#070A10;border:1px solid var(--line);border-radius:16px;padding:10px 12px;height:640px;overflow:auto;font:12px/1.65 var(--mono)}
+.feed div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feed .tm{color:var(--dim)}.feed .who{display:inline-block;min-width:74px}.feed .k-verdict{color:var(--coral)}.feed .k-intel{color:var(--amber)}.feed .k-heal{color:var(--mint)}.feed .k-plan{color:var(--violet)}.feed .k-note{color:var(--muted)}
+.feed .k-s2{color:var(--soft)}.feed .k-s4{color:var(--amber)}.feed .k-s5{color:var(--coral)}
+.empty{color:var(--muted);border:1px dashed var(--line);border-radius:16px;padding:30px;text-align:center}
+.approve{position:sticky;bottom:16px;margin-top:18px;display:flex;gap:18px;align-items:center;justify-content:space-between;
+  background:linear-gradient(135deg,#0F3440,#0E1A24);border:2px solid var(--cyan);border-radius:18px;padding:16px 22px;box-shadow:0 0 56px rgba(34,211,238,.25)}
+.approve .big{font-family:var(--display);font-size:22px;font-weight:700}.approve .sub{color:var(--soft);font-size:14px}
+.pr{margin-top:18px;background:linear-gradient(135deg,#0F2A24,#0E1A24);border:2px solid var(--mint);border-radius:18px;padding:18px 22px}
+.pr .big{font-family:var(--display);font-size:22px;font-weight:700}.pr ul{margin:8px 0;padding-left:18px;font:13px var(--mono);color:var(--soft)}
+.summary{font-family:var(--display);font-size:22px;margin:0 0 14px;color:var(--soft)}.summary b{color:var(--ink)}
+.err{background:#2A1414;border:1px solid #6B2323;color:#FFB4B4;border-radius:12px;padding:12px 16px;margin-bottom:14px}
+@media (max-width:1150px){.board{grid-template-columns:1fr}.feed{height:320px}.hero{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style></head>
+<body>
+<header>
+  <img src="/static/logo.png" alt="SwarmShield">
+  <span class="title">MISSION CONTROL</span>
+  <nav><a href="/customers">Our three demo apps</a><a href="https://github.com/Anika-Lakhani/swarmshield" target="_blank" rel="noopener">GitHub</a></nav>
+</header>
+<main id="app"></main>
+<script type="module">
+import { el, api, post } from "/static/common.js";
+
+const COLORS = { Scout: "#A78BFA", Breaker: "#FF5C5C", Injector: "#FBBF24", Prober: "#22D3EE", Sifter: "#F472B6",
+  Drafter: "#34D399", Reviewer: "#60A5FA", Tester: "#FCD34D", Verifier: "#2DD4BF", Orchestrator: "#8A94A6", Human: "#E8ECF2" };
+const ROSTER = [["Scout","recon"],["Breaker","access control"],["Injector","injection"],["Prober","authentication"],["Sifter","data exposure"],
+  ["Drafter","writes the fix"],["Reviewer","code rules"],["Tester","writes the test"],["Verifier","re-attacks"]];
+const PHASES = [["recon","RECON"],["attacking","ATTACK"],["healing","HEAL"],["awaiting_approval","APPROVE"],["done","PR"]];
+const app = document.getElementById("app");
+let state = null, since = 0, feedLines = [], timer = null, polledAt = 0, open = new Set(), seen = new Set();
+
+const av = (name, size) => el("span", { class: "av", style: `background:${COLORS[name] || "#8A94A6"}` }, name[0]);
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const clockMs = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+
+async function idle() {
+  const { targets } = await api("/api/targets");
+  const t = targets.find(x => x.id === "vampi") || targets[0];
+  const go = el("button", { class: "go", disabled: !t.ready }, "Unleash the swarm  ▶");
+  go.onclick = async () => {
+    go.disabled = true;
+    try { const { mission_id } = await post("/api/missions", { target: t.id }); start(mission_id); }
+    catch (e) { go.disabled = false; alert(e.message); }
+  };
+  app.replaceChildren(el("section", { class: "hero" },
+    el("div", {},
+      el("p", { class: "kicker" }, "LIVE TARGET · AN APP WE DIDN'T WRITE"),
+      el("h1", {}, "Watch a swarm ", el("span", { class: "grad" }, "break it, then fix it.")),
+      el("p", {}, `Five attack agents map ${t.name}, prove what's really exploitable with real requests, and hand each finding to a healer team that writes the fix, tests it and attacks again. You approve; it opens the pull request.`),
+      go,
+      el("div", { class: "fine" }, "Runs on 127.0.0.1 only, with the swarm's own throwaway accounts. Fixes stay on a local branch until you approve."),
+      t.ready ? null : el("div", { class: "setup" }, "Set the target up first: ", el("code", {}, t.setup))),
+    el("div", { class: "tcard" },
+      el("p", { class: "kicker" }, "TARGET"),
+      el("h2", {}, t.name), el("div", { class: "by" }, t.description),
+      el("dl", {},
+        el("dt", {}, "Author"), el("dd", {}, `${t.author} (not us)`),
+        el("dt", {}, "Source"), el("dd", {}, el("a", { href: t.upstream, target: "_blank", rel: "noopener" }, t.upstream.replace("https://", ""))),
+        el("dt", {}, "Commit"), el("dd", {}, `${t.commit} · ${t.license}`),
+        el("dt", {}, "Running at"), el("dd", {}, t.base_url),
+        el("dt", {}, "Scenarios"), el("dd", {}, `${t.scenarios} from the OWASP API Top 10`)),
+      el("div", { class: "roster" }, ROSTER.map(([n, r]) => el("span", { class: "chip", title: r }, av(n), n))))));
+}
+
+function start(id) {
+  state = null; since = 0; feedLines = []; open = new Set(); seen = new Set();
+  history.replaceState(null, "", `/?mission=${id}`);
+  tick(id);
+}
+
+async function tick(id) {
+  try {
+    const s = await api(`/api/missions/${id}?since=${since}`);
+    feedLines.push(...s.feed); since += s.feed.length; state = s; polledAt = performance.now();
+    render();
+    if (["starting", "recon", "attacking", "healing"].includes(s.phase)) timer = setTimeout(() => tick(id), 350);
+  } catch (e) { app.prepend(el("div", { class: "err" }, e.message)); }
+}
+
+function render() {
+  const s = state;
+  const fixed = Object.values(s.fixes).filter(f => f.stage === "committed").length;
+  const proven = s.findings.length;
+  const running = ["starting", "recon", "attacking", "healing"].includes(s.phase);
+  const idx = PHASES.findIndex(([k]) => k === s.phase);
+  const kids = [];
+  if (s.error) kids.push(el("div", { class: "err" }, `Mission failed: ${s.error}`));
+  if (!running && proven) {
+    const t = s.timings;
+    kids.push(el("p", { class: "summary" },
+      el("b", {}, `${proven} vulnerabilities proven`), ` in ${clock(t.attack_done || 0)}, first at ${clockMs(t.first_finding || 0)} · `,
+      el("b", {}, `${fixed} fixed and re-attacked`), ` by ${clock(t.healed || 0)} · ${s.requests} real requests · ${s.events} events logged`));
+  }
+  kids.push(el("div", { class: "phases" }, PHASES.flatMap(([k, label], i) => [
+    i ? el("span", { class: "arrow" }, "→") : null,
+    el("span", { class: `ph ${k === s.phase ? "now" : (idx > i || s.phase === "done") ? "did" : ""}` }, label)])));
+  kids.push(el("div", { class: "stats" },
+    stat(el("span", { id: "clock" }, clockMs(s.elapsed)), "elapsed", "timer"), stat(s.requests, "real requests"), stat(proven, "proven exploitable"),
+    stat(`${fixed}/${proven || 0}`, "fixed & re-attacked"), stat(s.events, "events in the log")));
+  kids.push(el("div", { class: "board" }, agentsCol(s), findingsCol(s), feedCol()));
+  if (s.phase === "awaiting_approval") kids.push(approveBar(s, fixed));
+  if (s.pr) kids.push(prCard(s.pr));
+  app.replaceChildren(...kids);
+  const f = app.querySelector(".feed"); if (f) f.scrollTop = f.scrollHeight;
+}
+
+const stat = (v, l, cls = "") => el("div", { class: `stat ${cls}` }, el("div", { class: "v" }, v), el("div", { class: "l" }, l));
+
+function agentsCol(s) {
+  const healing = s.phase === "healing";
+  const healerStatus = name => {
+    const steps = Object.values(s.fixes).flatMap(f => f.steps.filter(x => x.agent === name));
+    const last = steps[steps.length - 1];
+    return { n: steps.length, cur: last ? last.text : "", working: healing && steps.length > 0 };
+  };
+  return el("div", { class: "col" },
+    el("h3", {}, "ATTACK SWARM"),
+    s.agents.map(a => el("div", { class: `agent ${a.status}` }, av(a.name),
+      el("div", {}, el("div", { class: "n" }, a.name), el("div", { class: "r" }, a.role), el("div", { class: "cur" }, a.current)),
+      el("div", { class: "ct" }, `${a.requests} req`, el("br"), a.proven ? `${a.proven} proven` : ""))),
+    el("h3", { style: "margin-top:16px" }, "HEALER TEAM"),
+    s.healers.map(h => { const st = healerStatus(h.name);
+      return el("div", { class: `agent ${st.working ? "working" : ""}` }, av(h.name),
+        el("div", {}, el("div", { class: "n" }, h.name), el("div", { class: "r" }, h.role), el("div", { class: "cur" }, st.cur)),
+        el("div", { class: "ct" }, st.n ? `${st.n} steps` : "")); }),
+    s.drafter ? el("div", { class: "fine" }, `Drafter: ${s.drafter}`) : null);
+}
+
+const HEAL_STEPS = [
+  ["Drafted", f => f.author ? true : null],
+  ["Reviewed", f => f.rules.length ? true : (f.stage === "rejected" && !f.diff ? false : null)],
+  ["Test fails on old code", f => f.test_failed_before],
+  ["Re-attacked: blocked", f => f.reattack ? f.reattack === "not_reproduced" : null],
+  ["Test passes", f => f.test_passed_after],
+  ["Committed", f => f.commit ? true : (f.stage === "rejected" ? false : null)],
+];
+
+function findingsCol(s) {
+  const col = el("div", { class: "col" }, el("h3", {}, "PROVEN EXPLOITABLE"));
+  if (!s.findings.length) col.append(el("div", { class: "empty" }, s.phase === "done" ? "Nothing proven." : "The swarm is mapping the API…"));
+  for (const f of s.findings) {
+    const fx = s.fixes[f.scenario_id];
+    const stage = fx ? fx.stage : "";
+    const cls = [stage === "committed" ? "fixed" : "", ["drafting", "reviewing", "testing", "verifying"].includes(stage) ? "healing" : "",
+      seen.has(f.scenario_id) ? "" : "new"].join(" ");
+    seen.add(f.scenario_id);
+    const card = el("div", { class: `finding ${cls}` },
+      el("div", { class: "fhead" }, el("span", { class: `sev ${f.severity}` }, f.severity), el("span", { class: "t" }, f.title)),
+      el("div", { class: "meta" }, `Proven by ${f.agent} at ${clockMs(f.at)} · ${f.steps.length} real requests · ${f.owasp}`),
+      el("ol", { class: "chain" }, f.chain.map(c => el("li", {}, c))));
+    if (fx) {
+      let nowSet = false;
+      card.append(el("div", { class: "heal" }, HEAL_STEPS.map(([label, fn]) => {
+        const v = fn(fx);
+        let cls = v === true ? "ok" : v === false ? "bad" : "";
+        if (v == null && !nowSet && !["committed", "rejected", "queued"].includes(fx.stage)) { cls = "now"; nowSet = true; }
+        return el("span", { class: `hs ${cls}` }, (v === true ? "✓ " : v === false ? "✕ " : "") + label);
+      })));
+      if (fx.reason) card.append(el("div", { class: "meta", style: "color:var(--coral);margin-top:6px" }, `Needs a human: ${fx.reason}`));
+    }
+    const links = el("div", { class: "links" });
+    links.append(toggle(`req-${f.scenario_id}`, `Show the ${f.steps.length} requests`, card, () => requests(f)));
+    if (fx && fx.diff) links.append(toggle(`diff-${f.scenario_id}`, `View the fix (${fx.author})`, card, () => diff(fx.diff)));
+    card.append(links);
+    for (const key of [`req-${f.scenario_id}`, `diff-${f.scenario_id}`]) if (open.has(key)) card.append(key.startsWith("req") ? requests(f) : diff(fx.diff));
+    col.append(card);
+  }
+  return col;
+}
+
+function toggle(key, label, card, build) {
+  const b = el("button", {}, (open.has(key) ? "Hide " : "") + label.replace(/^Show /, open.has(key) ? "" : "Show "));
+  b.onclick = () => { open.has(key) ? open.delete(key) : open.add(key); render(); };
+  return b;
+}
+
+function requests(f) {
+  return el("table", { class: "req" }, f.steps.map((st, i) => el("tr", { class: i === f.decisive ? "dec" : "" },
+    el("td", {}, st.agent), el("td", {}, `${st.method} ${st.path}`), el("td", {}, String(st.status)), el("td", {}, st.note))));
+}
+
+function diff(text) {
+  return el("pre", {}, text.split("\n").map(line => el("div", {
+    class: line.startsWith("@@") ? "hunk" : line.startsWith("+") && !line.startsWith("+++") ? "add" : line.startsWith("-") && !line.startsWith("---") ? "del" : "" }, line || " ")));
+}
+
+function feedCol() {
+  return el("div", { class: "col" }, el("h3", {}, "LIVE LOG · EVERY ACTION, BY AGENT"),
+    el("div", { class: "feed" }, feedLines.slice(-400).map(x => {
+      const cls = "k-" + (x.kind === "request" ? `s${String(x.status)[0]}` : x.kind);
+      return el("div", { title: x.note || x.text }, el("span", { class: "tm" }, clockMs(x.t) + " "),
+        el("span", { class: "who", style: `color:${COLORS[x.agent] || "#8A94A6"}` }, x.agent), " ",
+        el("span", { class: cls }, x.text), x.note && x.kind === "request" ? el("span", { class: "tm" }, `  ${x.note}`) : null);
+    })));
+}
+
+function approveBar(s, fixed) {
+  const b = el("button", { class: "go" }, "Approve & open pull request");
+  b.onclick = async () => { b.disabled = true; try { await post(`/api/missions/${s.id}/approve`); tick(s.id); } catch (e) { b.disabled = false; alert(e.message); } };
+  const rejected = Object.values(s.fixes).filter(f => f.stage === "rejected").length;
+  return el("div", { class: "approve" },
+    el("div", {}, el("div", { class: "big" }, `${fixed} fixes verified on a sandbox branch`),
+      el("div", { class: "sub" }, `Each one: reviewed, a new test that failed before and passes after, and re-attacked.${rejected ? ` ${rejected} need a human.` : ""} Nothing ships until you approve.`)),
+    b);
+}
+
+function prCard(pr) {
+  const card = el("div", { class: "pr" },
+    el("p", { class: "kicker", style: "color:var(--mint)" }, "PULL REQUEST OPENED (LOCAL)"),
+    el("div", { class: "big" }, `#${pr.number} ${pr.title}`),
+    el("div", { class: "meta" }, `${pr.branch} → ${pr.base} · ${pr.commits.length} commits · saved to ${pr.file}`),
+    el("ul", {}, pr.commits.map(c => el("li", {}, c))));
+  const links = el("div", { class: "links" });
+  links.append(toggle("pr-body", "Show the description", card), toggle("pr-diff", "Show the full diff", card));
+  card.append(links);
+  if (open.has("pr-body")) card.append(el("pre", {}, pr.body));
+  if (open.has("pr-diff")) card.append(diff(pr.diff));
+  return card;
+}
+
+// Tick the clock smoothly between polls while a mission runs.
+setInterval(() => {
+  const c = document.getElementById("clock");
+  if (c && state && ["starting", "recon", "attacking", "healing"].includes(state.phase))
+    c.textContent = clockMs(state.elapsed + (performance.now() - polledAt) / 1000);
+}, 100);
+
+const m = new URLSearchParams(location.search).get("mission");
+if (m) start(m); else idle();
+</script>
+</body></html>

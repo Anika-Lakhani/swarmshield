@@ -17,6 +17,8 @@ jobs:
         run: uv sync --locked
       - name: Lint
         run: uv run ruff check
+      - name: Set up the third-party target (VAmPI, pinned)
+        run: uv run python -m swarm setup vampi
       - name: Test
         run: uv run pytest -q
 

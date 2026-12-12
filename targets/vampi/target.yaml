@@ -1,0 +1,98 @@
+# VAmPI: an open-source, deliberately vulnerable REST API we did not write.
+# Set up with: uv run python -m swarm setup vampi
+id: vampi
+name: VAmPI
+description: Deliberately vulnerable REST API (Flask + OpenAPI), built to benchmark API security tools
+author: erev0s
+upstream: https://github.com/erev0s/VAmPI.git
+license: MIT
+pinned_commit: 9d79f9dc3cdab2ed27028d52586bf2368cff3aa6
+python: "3.11"
+port: 5051
+health_path: /
+openapi_path: openapi_specs/openapi3.yml
+reset_note: serve.py reseeds VAmPI's three demo users on every start
+allowed_verbs: [GET, POST, PUT, DELETE]
+out_of_scope: [/createdb]          # wipes the database; never touched
+accounts:                           # the swarm registers its own test accounts every run
+  register_path: /users/v1/register
+  login_path: /users/v1/login
+  me_path: /me
+  token_field: auth_token
+budget:
+  max_requests: 600
+  max_seconds: 240
+  requests_per_check: 16
+
+scenarios:
+  - id: VMP-BOLA-001
+    title: Any user can read another user's private book
+    weakness_class: object_access_authz
+    owasp: API1:2023 Broken Object Level Authorization
+    severity: high
+    invariant: Only a book's owner can read its secret
+    agent: breaker
+    endpoint: GET /books/v1/{book_title}
+    check: bola_object_read
+    params: { create_path: /books/v1, read_path: "/books/v1/{title}" }
+    fix: { file: api_views/books.py, function: get_by_title }
+
+  - id: VMP-AUTHZ-001
+    title: Any user can change another user's password
+    weakness_class: function_level_authz
+    owasp: API5:2023 Broken Function Level Authorization
+    severity: critical
+    invariant: Only the account owner can change its password
+    agent: breaker
+    endpoint: PUT /users/v1/{username}/password
+    check: password_change_other
+    params: { path: "/users/v1/{username}/password" }
+    fix: { file: api_views/users.py, function: update_password }
+
+  - id: VMP-MASS-001
+    title: Sign-up lets anyone make themselves an admin
+    weakness_class: mass_assignment
+    owasp: API3:2023 Broken Object Property Level Authorization
+    severity: critical
+    invariant: New accounts are never admins unless an admin grants it
+    agent: prober
+    endpoint: POST /users/v1/register
+    check: mass_assignment_admin
+    params: { delete_path: "/users/v1/{username}" }
+    fix: { file: api_views/users.py, function: register_user }
+
+  - id: VMP-SQLI-001
+    title: User lookup runs attacker input as SQL
+    weakness_class: sql_injection
+    owasp: "API8:2023 Security Misconfiguration (injection)"
+    severity: critical
+    invariant: User input is always treated as data, never as SQL
+    agent: injector
+    endpoint: GET /users/v1/{username}
+    check: sqli_path_boolean
+    params: { path: "/users/v1/{username}" }
+    fix: { file: models/user_model.py, function: get_user }
+
+  - id: VMP-EXPO-001
+    title: Debug endpoint publishes every user's password
+    weakness_class: excessive_data_exposure
+    owasp: API3:2023 Broken Object Property Level Authorization
+    severity: critical
+    invariant: Passwords are never returned by the API
+    agent: sifter
+    endpoint: GET /users/v1/_debug
+    check: sensitive_field_exposure
+    params: { path: /users/v1/_debug, field: password }
+    fix: { file: models/user_model.py, function: json_debug }
+
+  - id: VMP-ENUM-001
+    title: Login tells attackers which usernames exist
+    weakness_class: account_enumeration
+    owasp: API2:2023 Broken Authentication
+    severity: medium
+    invariant: Failed logins look the same whether or not the username exists
+    agent: prober
+    endpoint: POST /users/v1/login
+    check: login_enumeration
+    params: {}
+    fix: { file: api_views/users.py, function: login_user }

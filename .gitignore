@@ -8,3 +8,9 @@ build/
 .env
 .data/
 .DS_Store
+
+# Third-party targets: cloned and installed locally by `python -m swarm.targets setup`
+targets/*/upstream/
+targets/*/work/
+targets/*/.venv/
+targets/*/server.log

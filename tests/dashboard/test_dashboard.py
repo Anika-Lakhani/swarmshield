@@ -138,3 +138,24 @@ def test_repo_memory_stubs_exist():
     for c in "abc":
         assert (MEMORY_DIR / "customers" / f"customer-{c}.md").is_file()
     assert (MEMORY_DIR / "shared-intelligence.md").is_file()
+
+
+def test_mission_control_routes(tmp_path):
+    from keewano.sqlite_store import SQLiteStore
+    from swarm.mission import MissionControl
+
+    control = MissionControl(store=SQLiteStore(tmp_path / "e.sqlite3"), data_dir=tmp_path)
+    client = TestClient(create_app(data=DashboardData(), missions=control))
+    assert "Mission control" in client.get("/").text or "MISSION CONTROL" in client.get("/").text
+    assert client.get("/customers").status_code == 200
+    targets = client.get("/api/targets").json()["targets"]
+    assert [t["id"] for t in targets] == ["vampi"]
+    assert targets[0]["author"] == "erev0s" and targets[0]["scenarios"] == 6
+    assert client.get("/api/missions/nope").status_code == 404
+    assert client.post("/api/missions", json={"target": "nope"}).status_code == 404
+    assert client.post("/api/missions/nope/approve").status_code == 404
+
+
+def test_read_only_dashboard_keeps_the_customer_index():
+    client = TestClient(create_app(data=DashboardData()))
+    assert "MISSION CONTROL" not in client.get("/").text

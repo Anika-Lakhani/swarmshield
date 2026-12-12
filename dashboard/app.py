@@ -35,7 +35,7 @@ class FlagsBody(BaseModel):
     flags: dict[str, bool]
 
 
-def create_app(data: DashboardData | None = None, world=None) -> FastAPI:
+def create_app(data: DashboardData | None = None, world=None, missions=None) -> FastAPI:
     if world is not None and data is None:
         data = world.data
     data = data or DashboardData()
@@ -87,7 +87,17 @@ def create_app(data: DashboardData | None = None, world=None) -> FastAPI:
 
     @app.get("/")
     def index():
+        return FileResponse(STATIC / ("mission.html" if missions is not None else "index.html"))
+
+    @app.get("/customers")
+    def customers_page():
         return FileResponse(STATIC / "index.html")
+
+    if missions is not None:
+        from dashboard.missions import register_mission_routes
+
+        register_mission_routes(app, missions)
+        app.router.on_shutdown.append(missions.shutdown)
 
     @app.get("/customer/{customer_id}")
     def customer_page(customer_id: str):
@@ -183,9 +193,14 @@ def _register_write_routes(app: FastAPI, world, customer) -> None:
 
 def create_demo_app() -> FastAPI:
     """Full loop over in-process fakes: every write path works with nothing else running."""
-    from dashboard.demo import DemoWorld
+    import os
 
-    return create_app(world=DemoWorld())
+    from dashboard.demo import DemoWorld
+    from swarm.mission import MissionControl
+
+    # Requests are paced (polite mode) so a person can follow the swarm live.
+    pace = float(os.environ.get("SWARMSHIELD_PACE", "0.25"))
+    return create_app(world=DemoWorld(), missions=MissionControl(pace=pace))
 
 
 def create_live_app() -> FastAPI:
