@@ -16,10 +16,11 @@ describe("deck", () => {
       "roadmap",
       "market",
       "close",
+      "credits",
       "architecture",
       "sources",
     ]);
-    for (const scene of deck.slice(0, 9)) expect(scene.notes.length).toBeGreaterThan(40);
+    for (const scene of deck.slice(0, 11)) expect(scene.notes.length).toBeGreaterThan(40);
     for (const e of deck.flatMap((s) => s.elements)) {
       expect(e.x).toBeGreaterThanOrEqual(0);
       expect(e.x + Math.max(e.w, 0)).toBeLessThanOrEqual(1920);

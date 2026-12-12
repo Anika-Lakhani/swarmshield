@@ -428,29 +428,43 @@ add("market", "Market + Customers", "corner", [
 add("close", "Close", "center", [
   swarm("cyan", 0.3),
   swarm("cyan", 0.2, true),
-  logo(714, 220, 492),
-  t("A security team of one gets a swarm.", 160, 390, 1600, 270, 120, "ink", "display", {
+  logo(714, 260, 492),
+  t("A security team of one gets a swarm.", 160, 430, 1600, 270, 120, "ink", "display", {
     align: "center",
     bold: true,
     gradient: "cyan",
   }),
-  t("Continuous pentesting for every release.", 160, 690, 1600, 56, 44, "soft", "body", {
+  t("Continuous pentesting for every release.", 160, 730, 1600, 56, 44, "soft", "body", {
     align: "center",
   }),
-  t("Eleyn Xiong · Sriya Sthanikam · Anika Lakhani", 160, 790, 1600, 34, 24, "ink", "body", {
-    align: "center",
-  }),
-  t(
-    "github.com/Anika-Lakhani/speedhacks-hackathon26 · Built at SpeedHacks, SF Tech Week 2026",
-    160,
-    826,
-    1600,
-    34,
-    24,
-    "muted",
-    "body",
-    { align: "center" },
-  ),
+]);
+
+const original = [
+  "Built in a day: the attack harness, the Keewano event store, shared security memory, demo sites and the dashboard.",
+];
+const extension = [
+  "Three real demo apps with genuinely vulnerable code",
+  "Findings proven by behaviour checks, not canned replies",
+  "Code patches, approved by a human, then re-attacked",
+  "Editable deck, narrated demo, CI on every push",
+];
+add("credits", "Credits", "corner", [
+  ...header("CREDITS", "Built at SpeedHacks. Extended since."),
+  card(128, 310, 772, 590),
+  label("THE ORIGINAL PROJECT", 168, 346, 700),
+  t("SpeedHacks · SF Tech Week 2026", 168, 394, 700, 50, 40, "ink", "display", { bold: true }),
+  t("Eleyn Xiong · Sriya Sthanikam · Anika Lakhani", 168, 458, 700, 40, 30, "soft"),
+  t(original[0]!, 168, 530, 692, 120, 26, "muted"),
+  t("github.com/Anika-Lakhani/speedhacks-hackathon26", 168, 836, 700, 32, 24, "cyan", "mono"),
+  arrow(916, 605, 88),
+  card(1020, 310, 772, 590, "cyan"),
+  label("THIS VERSION", 1060, 346, 700, "cyan"),
+  t("An extension by Anika Lakhani", 1060, 394, 700, 50, 40, "ink", "display", { bold: true }),
+  ...extension.flatMap((text, i) => [
+    icon("circle-check", 1060, 478 + i * 76, 32, "mint"),
+    t(text, 1108, 474 + i * 76, 652, 40, 26, "soft"),
+  ]),
+  t("github.com/Anika-Lakhani/swarmshield", 1060, 836, 700, 32, 24, "cyan", "mono"),
 ]);
 
 const components: [string, string, string][] = [

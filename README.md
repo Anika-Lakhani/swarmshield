@@ -22,7 +22,7 @@ Built at **SpeedHacks** · SF Tech Week · October 11, 2026
 
 [Quickstart](#-quickstart) · [How it works](#-how-it-works) · [Real vs simulated](#-real-vs-simulated) · [Repo map](#-repo-map) · [Safety model](#-safety-model) · [Status](#-status)
 
-📄 [**Pitch deck (PDF, 8 slides)**](SwarmShield-Pitch.pdf) · 🖥️ [Editable deck](pitch/deck-app/) · 🏁 [Original hackathon repo](https://github.com/Anika-Lakhani/speedhacks-hackathon26)
+📄 [**Pitch deck (PDF, hackathon version)**](SwarmShield-Pitch.pdf) · 🖥️ [Editable deck](pitch/deck-app/) · 🏁 [Original hackathon repo](https://github.com/Anika-Lakhani/speedhacks-hackathon26)
 
 </div>
 
@@ -249,7 +249,13 @@ independent reproductions raise the lesson's confidence to high.
 
 ## 👥 Team
 
-**Eleyn Xiong · Sriya Sthanikam · Anika Lakhani**
+SwarmShield started at SpeedHacks (SF Tech Week, October 2026), built in a day by
+**Eleyn Xiong · Sriya Sthanikam · Anika Lakhani**. The original project is at
+[Anika-Lakhani/speedhacks-hackathon26](https://github.com/Anika-Lakhani/speedhacks-hackathon26).
+
+This repo is Anika Lakhani's extension of it: real demo apps with genuinely vulnerable code,
+behaviour-based checks, human-approved code patches that are re-attacked, and the editable deck.
+Git history keeps everyone's original commits.
 
 <details>
 <summary><b>Contributing</b></summary>
