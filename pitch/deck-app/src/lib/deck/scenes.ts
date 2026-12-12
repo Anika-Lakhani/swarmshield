@@ -321,7 +321,7 @@ const guardrails: [IconName, string][] = [
   ["list-checks", "{b:Allowlists:} the AI can't invent attacks or targets"],
   ["timer", "{b:Hard budgets in code:} 12 scenarios · 120 s · $1 per run"],
   ["circle-check", "{b:Four verdicts:} ambiguous never counts as a pass"],
-  ["user-check", '{b:Human approval} before a finding is "verified" or a patch deploys'],
+  ["user-check", "{b:Merge gate:} a human, or autopilot only when every check passes"],
   ["database", "{b:Replayable:} every finding reproduces from stored evidence"],
 ];
 add("built", "How We Built It", "corner", [
@@ -361,21 +361,18 @@ add("built", "How We Built It", "corner", [
 const stages: [string, string, Variant, Tone][] = [
   [
     "TODAY · MVP",
-    "Finds, proves and patches weaknesses on every change, with your approval.",
+    "A parallel swarm attacks every release and merges verified fixes, with you or on autopilot.",
     "mint",
     "mint",
   ],
-  ["NEXT", "Fix pull requests on your own repos, from a parallel swarm of agents.", "cyan", "cyan"],
+  ["NEXT", "Real git pushes and pull requests on your own repos.", "cyan", "cyan"],
   ["VISION", "A fully autonomous loop: find → fix → verify → learn.", "dashed", "muted"],
 ];
 const stillDemo: [string, Tone][] = [
-  ["Targets: our own three apps, real vulnerable code, invented data", "soft"],
-  ["Patches deploy to an in-memory copy, not a pull request", "soft"],
-  ["Single planner agent today; parallel swarm is next", "soft"],
-  [
-    "Live: 9 weaknesses across 3 apps, each proven by real requests and re-proven after the fix",
-    "mint",
-  ],
+  ["Targets: VAmPI (open source, not ours) plus our three demo apps", "soft"],
+  ["Pushes are simulated; fixes merge locally, not as a GitHub PR", "soft"],
+  ["Offline, fixes come from reference patches; Gemini drafts them with a key", "soft"],
+  ["Live: 6 VAmPI bugs fixed in ~20 s; each new push fixed in ~8 s", "mint"],
 ];
 add("roadmap", "What's Live + Path Forward", "corner", [
   ...header("WHERE WE ARE", "Live today. Autonomous tomorrow."),

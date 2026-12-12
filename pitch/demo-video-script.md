@@ -1,8 +1,10 @@
 # SwarmShield: Demo Video Script
 
-**Target length:** about 4:45 (hard limit 5:00), roughly 680 spoken words at a relaxed pace.
-**Format:** deck (`pitch/deck-app`, see its README), then the live dashboard across all three demo apps, then the deck again.
-Screen-record the deck in Present mode and the dashboard in a browser.
+**Target length:** about 4:45 (hard limit 5:00), roughly 700 spoken words at a relaxed pace.
+**Format:** deck (`pitch/deck-app`, see its README), then mission control (the swarm against
+VAmPI, an app we didn't write: human approval, then autopilot as new code ships), a quick look at
+our own demo apps, then the deck again. Screen-record the deck in Present mode and the dashboard
+in a browser.
 **Speakers:** written for one narrator. To split it: Anika (slides 1–5), Eleyn (live demo),
 Sriya (slides 6–9). Adjust to who built what.
 
@@ -13,25 +15,28 @@ Fill every `[X]` with a real number from your rehearsal run.
 
 ## Before you hit record
 
-- [ ] Start the dashboard from the repo root. All three demo apps run inside it; nothing else
-  needs to be running.
+- [ ] Set up the third-party target once (clones VAmPI at a pinned commit into its own venv):
   ```bash
-  SWARMSHIELD_SHARE_MODE=auto uv run --env-file .env uvicorn dashboard.app:create_demo_app --factory --port 8000
+  uv run python -m swarm setup vampi
   ```
-  `.env` holds `GEMINI_API_KEY`. Without it the dashboard uses the offline planner and the
-  hand-written reference patches. If so, say "offline planner" out loud; don't hide it.
-- [ ] Each customer starts with one weakness switched on: customer-a's order IDOR, customer-b's
-  cross-company account read, customer-c's search SQL injection.
-- [ ] Rehearse the whole demo once (a → b → c). Note the seconds from **Run security scan** to the
-  first finding; that's `[X]`. Offline it's about 5 seconds; Gemini adds planning time.
-- [ ] **Reset after rehearsing.** A run writes to the checked-in `memory/` pages and patches the
-  running apps in memory. Stop the server, then:
+- [ ] Start the dashboard from the repo root. It starts VAmPI on `127.0.0.1:5051` by itself and
+  resets it to upstream on every start, so a restart is all the reset you need.
+  ```bash
+  SWARMSHIELD_SHARE_MODE=auto uv run uvicorn dashboard.app:create_demo_app --factory --port 8000
+  ```
+  With no `GEMINI_API_KEY` the healers use the hand-written reference fixes and the card says
+  "Drafter: reference fix". If so, say "reference fixes" out loud; don't hide it.
+- [ ] Rehearse once: **Unleash the swarm** → **Approve & merge** → **Autopilot** → **Ship new code**
+  twice. Note the seconds to the first finding (`[X]`, about 2 s), to all six fixed (`[Y]`, about
+  17–20 s) and from a push to its merge (`[Z]`, about 8 s). The pacing is
+  `SWARMSHIELD_PACE` (default 0.25 s per request, so the log is readable).
+- [ ] **Restart the server after rehearsing** so the recording starts from upstream VAmPI. If you
+  also rehearsed the customer pages, reset the memory pages too:
   ```bash
   git checkout -- memory/ && git clean -fdq memory/
   ```
-  Restart the server so the recording starts clean.
-- [ ] Deck open in Present mode in a second window. Browser zoom around 110% so the proof steps
-  and diff are readable.
+- [ ] Deck open in Present mode in a second window. Browser zoom around 110% so the attack chains
+  and diffs are readable.
 
 ---
 
@@ -43,9 +48,9 @@ Fill every `[X]` with a real number from your rehearsal run.
 | 0:15–0:45 | Problem + the gap | Slides 2–3 |
 | 0:45–1:10 | Solution | Slide 4 |
 | 1:10–1:25 | How it works | Slide 5 |
-| 1:25–2:35 | **Demo 1:** customer-a, find → prove → patch → re-prove | Dashboard |
-| 2:35–3:05 | **Demo 2:** customer-b, the lesson travels | Dashboard |
-| 3:05–3:30 | **Demo 3:** customer-c, a different class of bug | Dashboard |
+| 1:25–2:35 | **Demo 1:** the swarm vs. an app we didn't write: attack → heal → approve | Mission control |
+| 2:35–3:15 | **Demo 2:** autopilot: ship new code, the swarm catches it and merges the fix | Mission control |
+| 3:15–3:30 | **Demo 3:** our own apps and the shared lesson | `/customers` |
 | 3:30–3:55 | How we built it | Slide 6 |
 | 3:55–4:15 | What's real today | Slide 7 |
 | 4:15–4:35 | Market | Slide 8 |
@@ -84,77 +89,73 @@ time. We never do.
 ### 1:10 How it works
 `[SLIDE 5]`
 
-The rule that runs the whole system: AI decides what to test. Code decides what's real. Let me
-show you on three different apps.
+The rule that runs the whole system: AI decides what to test. Code decides what's real. And
+the best proof is an app we didn't write.
 
-### 1:25 Demo 1: customer-a, an online shop
-`[DO: switch to the dashboard home page. Point at the three customers, all marked live.]`
+### 1:25 Demo 1: the swarm vs. an app we didn't write
+`[DO: switch to mission control (http://localhost:8000). Point at the target card.]`
 
-These are three real web apps we built as training targets: a shop, a SaaS dashboard and a
-content site. Each one shipped a bad deploy.
+This is VAmPI, an open-source REST API by someone else, running locally, untouched. We've never
+seen its bugs from the inside.
 
-`[DO: open customer-a. Point at the "real app · behaviour-verified" chip. Click **Run security scan** and start the stopwatch.]`
+`[DO: click **Unleash the swarm** and let the board fill in]`
 
-I hit Run. The planner reads this customer's security memory and the shared lessons, then
-picks what to test.
+A scout maps all fourteen endpoints from the spec, and the orchestrator hands the work to four
+specialists: access control, injection, authentication and data exposure. They attack in
+parallel, each with its own throwaway accounts, and every request lands in the live log.
 
-`[DO: point at the finding when it lands]`
+`[DO: point at the first finding card as it pops in]`
 
-One finding: customers can read other customers' orders. That took `[X]` seconds.
+First proven bug in `[X]` seconds. Here's the attack chain, in plain English: the swarm signed up
+Ann and Ben, Ann stored a private book, Ben asked for it by title, and the API handed it over.
+Real requests, not a guess from a model.
 
-`[DO: expand **How it was proven**]`
+`[DO: point at the heal chips filling in on the cards]`
 
-And here's why you can trust it. SwarmShield used two test accounts the customer gave it. The
-owner logs in and reads their own order, which is the control. Then a second account requests
-the same order, and gets it. That's a real request against the real app, not a guess from a
-model.
+Now the healer team. A drafter writes the fix to the one function at fault, a reviewer checks
+it against code rules, a tester turns the proof into a regression test that must fail on the
+old code, and a verifier restarts the app and attacks it again. All six bugs, proven and fixed
+in `[Y]` seconds.
 
-`[DO: click **Propose code fix**. Scroll so the diff is visible.]`
+`[DO: click **Approve & merge**, then open **Show the full diff** on the PR card]`
 
-Now the fix. SwarmShield finds the exact function and drafts a patch. Code checks it before I
-ever see it: it touches only that function, adds no imports, calls nothing dangerous. Here's the
-diff: it removes the branch that skipped the ownership check.
+I approve once. The fixes merge, one commit per bug, each with its proof and its test, and the
+app redeploys.
 
-`[DO: click **Approve & deploy patch**]`
+### 2:35 Demo 2: autopilot, as new code ships
+`[DO: scroll to the top. Flip the merge switch to **Autopilot**. Click **Ship new code**.]`
 
-I approve, it redeploys, and it attacks again.
+But apps don't stand still. This button simulates a developer push: "add account details to
+the user directory." The swarm starts on its own.
 
-`[DO: point at the result line]`
+`[DO: open **View the developer's change** on the release banner, then point at the finding]`
 
-Not reproduced. And the other three checks didn't change, so the patch broke nothing. If it had
-failed or caused a regression, SwarmShield would have rolled it back on its own. Found, proven,
-fixed, and proven fixed.
+The push leaks every user's password. The swarm goes straight for the code that changed, proves
+the leak, and the healers fix it. Every earlier regression test must still pass, and because
+every check passed, autopilot merges it alone, `[Z]` seconds after the push. If anything had
+failed, it would have stopped and waited for a person.
 
-### 2:35 Demo 2: customer-b, the lesson travels
-`[DO: scroll down to Shared intelligence. Point at SI-object_access_authz and its sources count.]`
+`[DO: tick **Keep shipping**. Let the next push run. Point at the Scout line in the log.]`
 
-That finding just became an anonymised lesson in the shared intelligence layer: "records fetched
-by ID without an ownership check." No customer data, just the pattern.
+The next push is a "refactor" that quietly undoes an earlier fix. The scout runs the regression
+suite first and flags it before an attacker could: one test failing. Caught, fixed, merged.
+That's the release timeline: every push, proven and fixed in seconds.
 
-`[DO: open customer-b, click **Run security scan**, point at the finding]`
+`[DO: untick **Keep shipping**.]`
 
-customer-b is a different app: a multi-tenant SaaS dashboard. Same class of mistake, different
-shape: one company can read another company's billing account. The planner had the shared
-lesson in hand when it planned this run, and the lesson's source count goes up, because two
-independent apps have now confirmed it.
+### 3:15 Demo 3: our own apps and the shared lesson
+`[DO: click **Our three demo apps**. Open customer-a, **Run security scan**, point at the finding, then at Shared intelligence.]`
 
-### 3:05 Demo 3: customer-c, a different class of bug
-`[DO: open customer-c, click **Run security scan**, expand **How it was proven**]`
-
-And it's not one trick. customer-c is a content site, and the bug is SQL injection in search.
-The proof is three requests: a term that matches nothing returns nothing. The same term plus an
-always-true condition returns five articles, including two unpublished drafts. Plus an
-always-false condition, nothing again. The only explanation is that the input is running as
-SQL.
-
-`[OPTIONAL if under time: click **Propose code fix**, then **Approve & deploy patch**]`
-Same loop: the patch swaps in a parameterised query, and the re-attack comes back clean.
+It also works on our own three apps: a shop, a SaaS dashboard and a content site. And every
+proven bug becomes an anonymised lesson in shared intelligence, so the next customer's swarm
+starts out knowing it.
 
 ### 3:30 How we built it
 `[SLIDE 6]`
 
-Under the hood, the AI never touches anything directly. It picks from allowlisted scenarios,
+Under the hood, the AI never touches anything directly. Agents pick from allowlisted scenarios,
 budgets are enforced in code, and every check refuses anything that isn't a local test target.
+The agents coordinate through one event log, which is also what the healers reason over.
 Every event lands in a per-customer store that no query can cross, and every finding replays
 from stored evidence. We even test the verifier against an app that lies about its own
 configuration, and the verdicts still come out right.
@@ -163,10 +164,10 @@ configuration, and the verdicts still come out right.
 `[SLIDE 7]`
 
 To be clear about what's real: everything you just saw runs end to end today. The attacks are
-real requests against real apps with real vulnerable code, and the patches are real code
-changes. What's still demo: those apps are our own training targets with invented data, the
-patches deploy to an in-memory copy rather than opening a pull request, and it's one planner
-agent rather than a full parallel swarm. Next: fix PRs on your actual repo, approved by a human.
+real requests against a real app someone else wrote, and the fixes are real commits with real
+regression tests. What's still demo: the developer pushes are simulated, and fixes merge into a
+local branch rather than opening a GitHub pull request. Next: real pushes and pull requests on
+your own repos.
 
 ### 4:15 Market
 `[SLIDE 8]`
@@ -184,12 +185,15 @@ Attackers move in hours. With SwarmShield, so do defenders. A security team of o
 
 ## Notes
 
-- **Keep the "What's real today" lines** even if you cut for time: training-target apps with
-  invented data, in-memory deploys, one planner agent. Also say "offline planner" if Gemini
-  isn't on.
-- **If you're over 5:00, cut in this order:** the optional customer-c patch → the lying-app line
-  on slide 6 → the rollback sentence in Demo 1 → the second sentence of the Solution.
-- **If something goes wrong live:** every customer page has a reset (`POST /api/customer/<id>/reset`)
-  that restores the original code and flags. Restarting the server also works.
+- **Keep the "What's real today" lines** even if you cut for time: simulated pushes, local
+  merges. Also say "reference fixes" if Gemini isn't on.
+- **If you're over 5:00, cut in this order:** Demo 3 → the lying-app line on slide 6 → the
+  Keep shipping push in Demo 2 → the second sentence of the Solution.
+- **If something goes wrong live:** **Reset to upstream** on mission control (or restarting the
+  server) puts VAmPI back as published. Customer pages have their own reset
+  (`POST /api/customer/<id>/reset`).
+- **Pushes cycle** through `targets/vampi/pushes.yaml`: (1) user directory leaks passwords,
+  (2) "refactor" brings back the book BOLA, (3) book listing leaks secrets, (4) "perf" SQL brings
+  back SQL injection. The script uses the first two.
 - **The deck PDF** (`SwarmShield-Pitch.pdf`) predates the restyle and the "where we are" update. Re-export it from the deck
   app (Export → Print / PDF) before sharing.

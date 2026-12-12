@@ -131,20 +131,20 @@ Under the hood: Keewano stores every event and each customer's security memory. 
 
 - Headline: Live today. Autonomous tomorrow.
 - Three-stage roadmap:
-  - **TODAY (MVP)** — Finds, proves and patches weaknesses on every change, with your approval.
-  - **NEXT** — Fix pull requests on your own repos, from a parallel swarm of agents.
+  - **TODAY (MVP)** — A parallel swarm attacks every release and merges verified fixes, with you or on autopilot.
+  - **NEXT** — Real git pushes and pull requests on your own repos.
   - **VISION** — A fully autonomous loop: find → fix → verify → learn.
 - "What's still demo" box (small, honest):
-  - Targets are our own three apps: real vulnerable code, invented data
-  - Patches deploy to an in-memory copy of the app, not a pull request
-  - Single planner agent today; parallel swarm is next
-  - Live: 9 weaknesses across 3 apps, each proven by real requests and re-proven after the fix
+  - Targets: VAmPI (open source, not ours) plus our three demo apps
+  - Pushes are simulated; fixes merge locally, not as a GitHub PR
+  - Offline, fixes come from reference patches; Gemini drafts them with a key
+  - Live: 6 VAmPI bugs fixed in ~20 s; each new push fixed in ~8 s
 
 **Visual**
 Horizontal three-step timeline; TODAY is solid/highlighted, NEXT is outlined, VISION is faded/dashed. The "what's still demo" box sits beneath in a subtle bordered card.
 
 **Speaker notes**
-Here's what's real today: SwarmShield finds weaknesses on every change, proves each one with real requests, drafts a code patch, and after a human approves it, proves the fix worked. To be transparent about what's still demo: the targets are three apps we built with real vulnerable code and invented data, patches deploy to an in-memory copy rather than opening a pull request, and it's a single planner agent rather than a full parallel swarm. Next: fix pull requests on your own repos. The vision is a fully autonomous loop: find, fix, verify, and learn.
+Here's what's real today. A parallel swarm attacks every release with real requests: a scout maps the API, four specialists attack in parallel, and a healer team drafts the fix, writes a regression test that fails on the old code, attacks again and merges, either after a human approves or on autopilot, which merges only when every check passes and otherwise waits for a person. We point it at VAmPI, an open-source vulnerable API we didn't write, as well as our own three demo apps. To be transparent about what's still demo: the developer pushes that trigger each run are simulated, and fixes merge into a local branch rather than opening a GitHub pull request. Next: real pushes and pull requests on your own repos. The vision is a fully autonomous loop: find, fix, verify, and learn.
 
 ---
 
