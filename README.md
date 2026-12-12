@@ -132,6 +132,17 @@ Tick **Keep shipping** and it runs hands-free: push → attack → heal → merg
 each release on the timeline (proven, fixed, who merged, seconds from push to fix: about 7–9 s
 per push with the demo's pacing). **Reset to upstream** starts over; every server start does too.
 
+**AI mode and demo mode.** Both modes find the code the same way, from the source: the API
+spec's `operationId` leads to the endpoint's handler, and a call graph from there gives the
+candidate functions ([`swarm/locate.py`](swarm/locate.py)). A push's touched functions come from
+its real `git diff`. With `GEMINI_API_KEY` set (**AI mode**), the model gets the proof plus every
+candidate's code, picks the function at fault and writes the edits. Without a key (**demo
+mode**), the fix comes from a hand-written reference library, used only if its function is on
+the traced path. The badge on mission control shows which mode is running. In both modes the same
+gate decides what merges: review, a regression test that fails before the fix, a re-attack, and
+every earlier test. A test with a scripted model shows a wrong AI choice being caught and never
+merged.
+
 The CLI does the same without the UI: `uv run python -m swarm run vampi --approve` (one
 mission, human gate) or `uv run python -m swarm loop vampi` (autopilot through every push).
 

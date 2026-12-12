@@ -1,7 +1,9 @@
 """The healer team: four agents that turn a proven finding into a verified, committed fix.
 
-    Drafter   writes the fix for the one function the finding points at
-              (Gemini when a key is set, otherwise a hand-written reference fix)
+    Drafter   traces the attacked endpoint to its code (spec handler -> call graph), then
+              AI mode: the model picks the function on that path and writes the fix;
+              demo mode: a hand-written reference fix, used only if its function is on
+              the traced path
     Reviewer  code rules: parses, stays inside that function, no new imports, no dangerous
               calls, and never leans on the target's global "vulnerable" switch
     Tester    turns the proof into a regression test; it must FAIL on the current code
@@ -30,6 +32,7 @@ from attack.remediate.patch import Edit, FunctionSource, PatchProposal, PatchRej
 from contracts.labels import Verdict
 from swarm.attack import AttackSwarm, Finding
 from swarm.fixes import REFERENCE_FIXES
+from swarm.locate import Candidate, CodeMap
 from swarm.log import SwarmLog
 from swarm.regression import test_path, write_test
 from swarm.target import TargetRuntime
@@ -95,67 +98,118 @@ def locate(source: str, name: str) -> FunctionSource:
 class Draft:
     proposal: PatchProposal
     author: str  # "reference fix" | "Gemini (<model>)"
+    file: str
+    function: str
+    located: str  # how the function was chosen, for the UI and the commit message
+
+
+class NoFix(Exception):
+    """The drafter has no fix to offer (the reason is shown to the user)."""
 
 
 class Drafter(Protocol):
     label: str
+    mode: str  # "ai" | "demo"
 
-    def draft(self, finding: Finding, function: FunctionSource, feedback: str | None
-              ) -> Draft | None: ...
+    def draft(self, finding: Finding, candidates: list[Candidate], feedback: str | None
+              ) -> Draft: ...
+
+
+def _path(c: Candidate) -> str:
+    return " → ".join(f"{q}()" for q in c.via)
 
 
 class ReferenceDrafter:
+    """Demo mode: no model. The fix comes from a hand-written library, and is used only if the
+    function it replaces is on the code path traced from the attacked endpoint."""
+
     label = "reference fix"
+    mode = "demo"
 
     def __init__(self, target_id: str):
+        self.target_id = target_id
         self.fixes = REFERENCE_FIXES.get(target_id, {})
 
-    def draft(self, finding, function, feedback=None):
-        new = self.fixes.get(finding.scenario.id)
-        if new is None or feedback:  # a reference fix has nothing to revise
-            return None
-        return Draft(PatchProposal(edits=[Edit(old=function.source, new=new)],
-                                   rationale="hand-written reference fix"), self.label)
+    def draft(self, finding, candidates, feedback=None):
+        s = finding.scenario
+        new = self.fixes.get(s.id)
+        if new is None:
+            raise NoFix(f"no reference fix for {s.id} (demo mode has no model to write one)")
+        if feedback:
+            raise NoFix(f"a reference fix has nothing to revise: {feedback}")
+        hit = next((c for c in candidates if c.key == (s.fix.file, s.fix.function)), None)
+        if hit is None:
+            raise NoFix(f"the reference fix for {s.fix.function}() is not on the traced path")
+        return Draft(PatchProposal(edits=[Edit(old=hit.source, new=new)],
+                                   rationale="hand-written reference fix"), self.label,
+                     hit.file, hit.function,
+                     f"traced {_path(hit)}; reference fix for {hit.qualname}()")
 
 
-class GeminiEdits(BaseModel):
+class GeminiFix(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    edits: list[Edit] = Field(description="Exact-text replacements inside the one function")
+    candidate: int = Field(description="Number of the function to fix, from the list")
+    why_here: str = Field(description="One sentence: why the flaw lives in this function")
+    edits: list[Edit] = Field(description="Exact-text replacements inside that one function")
     rationale: str
 
 
-SYSTEM = """You are the Drafter on a security healer team. You fix ONE proven vulnerability by
-editing ONE Python function. Return edits as exact-text replacements: each `old` must be text
-copied verbatim from the function (it must occur exactly once in the file), each `new` its
-replacement. Keep the function's name and signature. Do not add imports. Never use, read or
-change the variable `vuln` (the app's global vulnerability switch): the fix must make the
-code safe no matter how that switch is set. Keep the feature working for its rightful user.
-Keep the edit small and add one short comment saying what it fixes."""
+SYSTEM = """You are the Drafter on a security healer team. A vulnerability was PROVEN with real
+requests against a running app. You get the proof and the functions on the attacked endpoint's
+code path (traced from the API spec's handler through its calls). First decide which ONE
+function holds the flaw, then fix it there.
+Return edits as exact-text replacements: each `old` must be text copied verbatim from that
+function (it must occur exactly once in the file), each `new` its replacement. Keep the
+function's name and signature. Do not add imports. Never use, read or change the variable
+`vuln` (the app's global vulnerability switch): the fix must make the code safe no matter how
+that switch is set. Keep the feature working for its rightful user. Keep the edit small and add
+one short comment saying what it fixes."""
 
 
 class GeminiDrafter(GeminiBase):
+    """AI mode: the model picks the function from the traced candidates and writes the fix."""
+
+    mode = "ai"
+
     def __init__(self, client: Any = None, model: str | None = None):
         super().__init__(client, model)
         self.label = f"Gemini ({self.model})"
         self.cost = 0.0
+        self.calls = 0
 
-    def draft(self, finding, function, feedback=None):
+    def prompt(self, finding, candidates, feedback=None) -> str:
         s = finding.scenario
         proof = "\n".join(f"- {step['method']} {step['path']} -> {step['status']} ({step['note']})"
                           for step in finding.result.steps)
-        contents = (
-            f"Finding: {s.title}\nInvariant that must hold: {s.invariant}\n"
-            f"OWASP: {s.owasp}\nFile: {s.fix.file}\n\nHow it was proven:\n{proof}\n\n"
-            f"The function to fix:\n```python\n{function.source}```\n"
+        chain = " → ".join(finding.result.chain)
+        funcs = "\n\n".join(
+            f"[{i}] {c.label()}  (path: {_path(c)})\n```python\n{c.source}```"
+            for i, c in enumerate(candidates))
+        out = (
+            f"Finding: {s.title}\nEndpoint attacked: {s.endpoint}\n"
+            f"Invariant that must hold: {s.invariant}\nOWASP: {s.owasp}\n\n"
+            f"Attack chain: {chain}\nRequests:\n{proof}\n\n"
+            f"Functions on the code path:\n\n{funcs}\n"
         )
         if feedback:
-            contents += f"\nThe Reviewer rejected your previous draft: {feedback}\nRevise it."
-        out, cost, _ = self.generate_json(SYSTEM, contents, GeminiEdits)
+            out += f"\nThe Reviewer rejected your previous draft: {feedback}\nRevise it."
+        return out
+
+    def draft(self, finding, candidates, feedback=None):
+        if not candidates:
+            raise NoFix("no code path found for the attacked endpoint")
+        out, cost, error = self.generate_json(
+            SYSTEM, self.prompt(finding, candidates, feedback), GeminiFix)
         self.cost += cost
+        self.calls += 1
         if out is None:
-            return None
-        return Draft(PatchProposal(edits=out.edits, rationale=out.rationale), self.label)
+            raise NoFix(f"the model gave no usable answer ({error})")
+        if not 0 <= out.candidate < len(candidates):
+            raise NoFix(f"the model chose function #{out.candidate}, which isn't on the path")
+        c = candidates[out.candidate]
+        return Draft(PatchProposal(edits=out.edits, rationale=out.rationale), self.label,
+                     c.file, c.function, f"{self.model} chose {c.qualname}(): {out.why_here}")
 
 
 def review(source: str, draft: Draft, function: FunctionSource, file: str
@@ -184,6 +238,10 @@ class FixState:
     title: str
     stage: str = "queued"  # queued drafting reviewing testing verifying committed rejected
     author: str = ""
+    file: str = ""
+    function: str = ""
+    located: str = ""
+    candidates: list[str] = field(default_factory=list)
     diff: str = ""
     rules: list[str] = field(default_factory=list)
     test_file: str = ""
@@ -216,6 +274,7 @@ class HealerTeam:
         swarm: AttackSwarm,
         log: SwarmLog,
         drafter: Drafter,
+        code_map: CodeMap | None = None,
         on_change: Callable[[], None] = lambda: None,
     ):
         self.runtime = runtime
@@ -223,6 +282,7 @@ class HealerTeam:
         self.swarm = swarm
         self.log = log
         self.drafter = drafter
+        self.code_map = code_map
         self.on_change = on_change
         self.fixes: dict[str, FixState] = {}
         self.suite: list[str] = []  # regression tests on the branch (from earlier releases too)
@@ -244,29 +304,35 @@ class HealerTeam:
         s = f.scenario
         st = self.fixes[s.id]
         st.stage = "drafting"
+        candidates = self.code_map.path_for(s.endpoint) if self.code_map else []
+        st.candidates = [c.label() for c in candidates]
+        if candidates:
+            st.mark("Drafter", f"Traced {s.endpoint} → {len(candidates)} functions on the path")
         self.on_change()
         feedback = None
         for attempt in (1, 2):
-            source = self.runtime.read(s.fix.file)
-            function = locate(source, s.fix.function)
-            draft = self.drafter.draft(f, function, feedback)
-            if draft is None:
-                why = feedback or "the drafter produced no fix"
-                st.stage, st.reason = "rejected", why
-                st.mark("Drafter", f"No fix drafted: {why}", ok=False)
-                self.log.heal("Drafter", "draft", s.id, f"No fix drafted: {why}", False)
+            try:
+                draft = self.drafter.draft(f, candidates, feedback)
+            except NoFix as e:
+                st.stage, st.reason = "rejected", str(e)
+                st.mark("Drafter", f"No fix: {e}", ok=False)
+                self.log.heal("Drafter", "draft", s.id, f"No fix: {e}", False)
                 self.on_change()
                 return None
-            st.author = draft.author
+            source = self.runtime.read(draft.file)
+            function = locate(source, draft.function)
+            st.author, st.file, st.function, st.located = (
+                draft.author, draft.file, draft.function, draft.located)
             verb = "Revised" if attempt == 2 else "Drafted"
-            st.mark("Drafter", f"{verb} a fix to {s.fix.function}() ({draft.author})")
+            st.mark("Drafter", f"{verb} a fix to {draft.function}() ({draft.author})")
             self.log.heal("Drafter", "draft", s.id,
-                          f"{verb} a fix to {s.fix.file}:{s.fix.function}()", True,
-                          {"author": draft.author, "rationale": draft.proposal.rationale})
+                          f"{verb} a fix to {draft.file}:{draft.function}()", True,
+                          {"author": draft.author, "rationale": draft.proposal.rationale,
+                           "located": draft.located, "candidates": st.candidates})
             st.stage = "reviewing"
             self.on_change()
             try:
-                _, diff, rules = review(source, draft, function, s.fix.file)
+                _, diff, rules = review(source, draft, function, draft.file)
             except PatchRejected as e:
                 feedback = str(e)
                 st.mark("Reviewer", f"Rejected: {e}", ok=False)
@@ -298,7 +364,7 @@ class HealerTeam:
         with self._verify_lock:
             st.stage = "verifying"
             self.on_change()
-            files = [s.fix.file, st.test_file]
+            files = [p.draft.file, st.test_file]
             self.runtime.write(st.test_file, p.test_source)
             # 1. The new test must catch the bug on the current (vulnerable) code.
             others = [t for t in self.suite if t != st.test_file]
@@ -314,13 +380,13 @@ class HealerTeam:
                           True)
             # 2. Apply (to the file as it is now: an earlier fix may have changed it), restart,
             #    re-attack.
-            source = self.runtime.read(s.fix.file)
+            source = self.runtime.read(p.draft.file)
             try:
-                patched, st.diff, _ = review(source, p.draft, locate(source, s.fix.function),
-                                             s.fix.file)
+                patched, st.diff, _ = review(source, p.draft, locate(source, p.draft.function),
+                                             p.draft.file)
             except PatchRejected as e:
                 return self._reject(st, files, f"no longer applies: {e}")
-            self.runtime.write(s.fix.file, patched)
+            self.runtime.write(p.draft.file, patched)
             try:
                 self.runtime.restart()
             except Exception as e:  # noqa: BLE001 (the patched app would not start)
@@ -372,6 +438,7 @@ class HealerTeam:
             f"{f.result.summary}.\nRe-attacked after this change: not reproduced.\n\n"
             f"Invariant: {s.invariant}\nOWASP: {s.owasp}\n"
             f"Regression test: {st.test_file} (fails before, passes after)\n"
+            f"Fixed in: {st.file}:{st.function}() ({st.located})\n"
             f"Drafted by: {st.author}\nReviewed: {', '.join(st.rules)}\n"
         )
 
@@ -381,6 +448,8 @@ class HealerTeam:
         order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
         findings = sorted(findings, key=lambda f: order[f.scenario.severity])
         self.suite = self.runtime.regression_tests()
+        if self.code_map is None:
+            self.code_map = CodeMap(self.runtime.work, self.runtime.work / self.target.openapi_path)
         for f in findings:
             self.fixes[f.scenario.id] = FixState(f.scenario.id, f.scenario.title)
         self.on_change()

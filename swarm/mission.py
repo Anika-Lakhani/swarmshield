@@ -20,6 +20,7 @@ import os
 import secrets
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,7 @@ from swarm.heal import (
     replace_function,
     run_tests,
 )
+from swarm.locate import CodeMap, changed_functions
 from swarm.log import SwarmLog
 from swarm.target import Push, Target, TargetRuntime, load_pushes, load_target
 
@@ -54,13 +56,30 @@ def default_store(path: Path = DATA_DIR / "swarm-events.sqlite3") -> SQLiteStore
     return SQLiteStore(path)
 
 
-def pick_drafter(target: Target, offline: bool) -> Drafter:
-    if not offline and os.environ.get("GEMINI_API_KEY"):
-        try:
-            return GeminiDrafter()
-        except Exception:  # noqa: BLE001 (fall back to the reference fixes)
-            pass
-    return ReferenceDrafter(target.id)
+def pick_drafter(target: Target, offline: bool) -> tuple[Drafter, str]:
+    """AI mode when a model key is set (and not --offline); demo mode otherwise.
+    Returns (drafter, why) so the UI can say which mode it's in and why."""
+    if offline:
+        return ReferenceDrafter(target.id), "offline was requested"
+    if not os.environ.get("GEMINI_API_KEY"):
+        return ReferenceDrafter(target.id), "no GEMINI_API_KEY is set"
+    try:
+        return GeminiDrafter(), "GEMINI_API_KEY is set"
+    except Exception as e:  # noqa: BLE001 (fall back to demo mode, and say why)
+        return ReferenceDrafter(target.id), f"the model client failed to start ({e})"
+
+
+def mode_info(drafter: Drafter, why: str) -> dict[str, Any]:
+    ai = drafter.mode == "ai"
+    return {
+        "name": drafter.mode,
+        "drafter": drafter.label,
+        "why": why,
+        "summary": (f"AI mode · {drafter.label} picks the function on the traced code path "
+                    "and writes the fix") if ai else
+                   ("Demo mode · fixes come from a hand-written reference library, used only "
+                    "when their function is on the traced code path"),
+    }
 
 
 @dataclass
@@ -113,6 +132,8 @@ class Mission:
     timings: dict[str, float] = field(default_factory=dict)
     pr: dict[str, Any] | None = None
     drafter: str = ""
+    mode: dict[str, Any] = field(default_factory=dict)
+    ai: Any = None  # the GeminiDrafter in AI mode, for its call count and cost
 
     def _findings(self) -> list[Finding]:
         """Proven findings so far: live from the blackboard while the attack runs."""
@@ -142,6 +163,9 @@ class Mission:
             "agents": [a.to_dict() for a in swarm.agents.values()] if swarm else [],
             "healers": HEALERS,
             "drafter": self.drafter,
+            "mode": self.mode,
+            "ai_usage": ({"calls": self.ai.calls, "cost_usd": round(self.ai.cost, 4)}
+                         if self.ai else None),
             "findings": [f.to_dict() for f in self._findings()],
             "checked": [{"scenario_id": k, "title": f.scenario.title, "verdict":
                          f.result.verdict.value, "summary": f.result.summary}
@@ -160,16 +184,19 @@ class MissionControl:
     """Runs one mission at a time per process, in a background thread."""
 
     def __init__(self, store: EventStore | None = None, pace: float = 0.0,
-                 offline: bool = False, data_dir: Path = DATA_DIR):
+                 offline: bool = False, data_dir: Path = DATA_DIR,
+                 drafter_factory: Callable[[Target, bool], tuple[Drafter, str]] | None = None):
         self.store = store or default_store()
         self.pace = pace
         self.offline = offline
         self.data_dir = data_dir
+        self.drafter_factory = drafter_factory  # tests inject a scripted model here
         self.missions: dict[str, Mission] = {}
         self.runtimes: dict[str, TargetRuntime] = {}
         self.deployments: dict[str, Deployment] = {}
         self._lock = threading.Lock()
         self._active: str | None = None
+        self._modes: dict[str, dict[str, Any]] = {}
 
     # --- deployments -----------------------------------------------------------------------
 
@@ -204,7 +231,16 @@ class MissionControl:
             "releases": [r.to_dict() for r in d.releases],
             "next_push": {"id": nxt.id, "title": nxt.title, "author": nxt.author} if nxt else None,
             "active": {"id": active.id, "phase": active.phase} if active else None,
+            "mode": self.mode(target_id),
         }
+
+    def mode(self, target_id: str) -> dict[str, Any]:
+        """Which mode the next mission runs in (cached: it builds a model client)."""
+        if target_id not in self._modes:
+            drafter, why = (self.drafter_factory or pick_drafter)(
+                self.runtime(target_id).target, self.offline)
+            self._modes[target_id] = mode_info(drafter, why)
+        return self._modes[target_id]
 
     def set_autopilot(self, target_id: str, on: bool) -> dict[str, Any]:
         self.deployment(target_id).autopilot = on
@@ -275,8 +311,10 @@ class MissionControl:
                               diff=rt.diff(f"{commit}~1", commit))
             d.releases.append(release)
             d.next_push += 1
+            # What the push touched, read from the commit itself (not from the push script).
+            touched = changed_functions(rt.diff(f"{commit}~1", commit), rt.read)
         return {"kind": "push", "push": push.id, "title": push.title, "commit": commit,
-                "author": release.author, "touched": [[push.file, push.function]]}
+                "author": release.author, "touched": [list(t) for t in touched]}
 
     def _run(self, m: Mission, rt: TargetRuntime) -> None:
         try:
@@ -293,9 +331,13 @@ class MissionControl:
             m.swarm = AttackSwarm(t, m.log, budget, rt.upstream / t.openapi_path,
                                   pace=self.pace)
             m.phase = "recon"
+            drafter, why = (self.drafter_factory or pick_drafter)(t, self.offline)
+            m.drafter, m.mode = drafter.label, mode_info(drafter, why)
+            m.ai = drafter if drafter.mode == "ai" else None
+            m.log.note("Orchestrator", m.mode["summary"] + f" ({why})")
             self._regression_check(m, rt)
-            touched = {(f, fn) for f, fn in m.trigger.get("touched", [])}
-            scenarios = m.swarm.recon(touched)
+            code_map = CodeMap(rt.work, rt.work / t.openapi_path)
+            scenarios = m.swarm.recon(self._priority(m, code_map))
             m.phase = "attacking"
             m.swarm.attack(scenarios)
             m.findings = sorted(m.swarm.board.findings, key=lambda f: f.at)
@@ -310,9 +352,7 @@ class MissionControl:
                 m.phase = "done"
                 return
             m.phase = "healing"
-            drafter = pick_drafter(t, self.offline)
-            m.drafter = drafter.label
-            m.healers = HealerTeam(rt, m.swarm, m.log, drafter)
+            m.healers = HealerTeam(rt, m.swarm, m.log, drafter, code_map)
             m.healers.heal(confirmed)
             m.timings["healed"] = m.log.elapsed()
             fixes = list(m.healers.fixes.values())
@@ -332,6 +372,20 @@ class MissionControl:
         except Exception as e:  # noqa: BLE001 (surface any failure in the UI)
             m.phase, m.error = "failed", f"{type(e).__name__}: {e}"
             m.release.status = "needs_human"
+
+    def _priority(self, m: Mission, code_map: CodeMap) -> dict[str, str]:
+        """Scenarios whose traced code path includes a function the push changed."""
+        touched = {(f, fn) for f, fn in m.trigger.get("touched", [])}
+        if not touched:
+            return {}
+        assert m.log is not None
+        m.log.note("Scout", "The push changed " + ", ".join(f"{f}:{fn}()" for f, fn in touched))
+        out = {}
+        for s in m.target.scenarios:
+            hit = next((c for c in code_map.path_for(s.endpoint) if c.key in touched), None)
+            if hit:
+                out[s.id] = f"{s.endpoint} runs {hit.qualname}(), which the push changed"
+        return out
 
     def _regression_check(self, m: Mission, rt: TargetRuntime) -> None:
         """Like CI on the release: run the regression tests earlier missions committed."""

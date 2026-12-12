@@ -75,6 +75,9 @@ table.req tr.dec td{color:var(--coral)}
 .pr .big{font-family:var(--display);font-size:22px;font-weight:700}.pr ul{margin:8px 0;padding-left:18px;font:13px var(--mono);color:var(--soft)}
 .summary{font-family:var(--display);font-size:22px;margin:0 0 14px;color:var(--soft)}.summary b{color:var(--ink)}
 .err{background:#2A1414;border:1px solid #6B2323;color:#FFB4B4;border-radius:12px;padding:12px 16px;margin-bottom:14px}
+.mode{display:inline-flex;align-items:center;gap:8px;border-radius:99px;padding:5px 12px;font-size:13px;border:1px solid var(--line);color:var(--soft)}
+.mode b{font-family:var(--mono);font-size:11px;letter-spacing:2px}.mode.ai{border-color:#1D5E4A;color:var(--mint)}.mode.demo{border-color:#7A5A10;color:var(--amber)}
+.located{color:var(--soft);font-size:13px;margin-top:6px}.located code{font-family:var(--mono);font-size:12px;color:var(--ink)}
 .control{display:flex;flex-wrap:wrap;gap:18px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin-bottom:14px}
 .seggroup{display:flex;align-items:center;gap:0}.seggroup .lbl{font-family:var(--mono);font-size:11px;letter-spacing:2px;color:var(--muted);margin-right:10px}
 .seg{background:transparent;border:1px solid var(--line);color:var(--soft);padding:7px 14px;font-size:14px}.seg:first-of-type{border-radius:10px 0 0 10px}.seg:last-of-type{border-radius:0 10px 10px 0;border-left:0}
@@ -121,6 +124,7 @@ const clockMs = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0
 
 async function idle() {
   const { targets } = await api("/api/targets");
+  const st = await api(`/api/targets/${(targets.find(x => x.id === "vampi") || targets[0]).id}/state`).catch(() => null);
   const t = targets.find(x => x.id === "vampi") || targets[0];
   TID = t.id;
   const go = el("button", { class: "go", disabled: !t.ready }, "Unleash the swarm  ▶");
@@ -135,6 +139,7 @@ async function idle() {
       el("h1", {}, "Watch a swarm ", el("span", { class: "grad" }, "break it, then fix it.")),
       el("p", {}, `Five attack agents map ${t.name}, prove what's really exploitable with real requests, and hand each finding to a healer team that writes the fix, tests it and attacks again. You approve, or let autopilot merge it. Then ship new code and watch it all run again.`),
       go,
+      st ? el("div", { style: "margin-top:14px" }, modeBadge(st.mode)) : null,
       el("div", { class: "fine" }, "Runs on 127.0.0.1 only, with the swarm's own throwaway accounts. Fixes stay on a local branch until you approve."),
       t.ready ? null : el("div", { class: "setup" }, "Set the target up first: ", el("code", {}, t.setup))),
     el("div", { class: "tcard" },
@@ -222,7 +227,7 @@ function agentsCol(s) {
       return el("div", { class: `agent ${st.working ? "working" : ""}` }, av(h.name),
         el("div", {}, el("div", { class: "n" }, h.name), el("div", { class: "r" }, h.role), el("div", { class: "cur" }, st.cur)),
         el("div", { class: "ct" }, st.n ? `${st.n} steps` : "")); }),
-    s.drafter ? el("div", { class: "fine" }, `Drafter: ${s.drafter}`) : null);
+    s.drafter ? el("div", { class: "fine" }, `Drafter: ${s.drafter}`, s.ai_usage ? ` · ${s.ai_usage.calls} model calls · $${s.ai_usage.cost_usd}` : "") : null);
 }
 
 const HEAL_STEPS = [
@@ -255,6 +260,8 @@ function findingsCol(s) {
         if (v == null && !nowSet && !["committed", "rejected", "queued"].includes(fx.stage)) { cls = "now"; nowSet = true; }
         return el("span", { class: `hs ${cls}` }, (v === true ? "✓ " : v === false ? "✕ " : "") + label);
       })));
+      if (fx.file) card.append(el("div", { class: "located", title: fx.candidates.join("\n") },
+        "Fix located: ", el("code", {}, `${fx.file}:${fx.function}()`), ` · ${fx.located} · ${fx.candidates.length} functions on the path`));
       if (fx.reason) card.append(el("div", { class: "meta", style: "color:var(--coral);margin-top:6px" }, `Needs a human: ${fx.reason}`));
     }
     const links = el("div", { class: "links" });
@@ -332,12 +339,19 @@ function controlBar() {
   const reset = el("button", { class: "linkish", disabled: !!busy }, "Reset to upstream");
   reset.onclick = async () => { await post(`/api/targets/${TID}/reset`); location.href = "/"; };
   const nxt = dep.next_push;
-  return el("div", { class: "control" },
+  return el("div", { class: "control" }, modeBadge(dep.mode),
     el("div", { class: "seggroup" }, el("span", { class: "lbl" }, "MERGE"), mode(false, "Human approves"), mode(true, "Autopilot")),
     el("div", { class: "shipbox" }, ship,
       el("div", { class: "next" }, nxt ? `Simulates a developer push. Next: “${nxt.title}” by ${nxt.author.split(" <")[0]}` : "")),
     el("label", { class: "keep", title: "Autopilot only: ship the next push a few seconds after each release is fixed" }, keep, "Keep shipping"),
     reset);
+}
+
+function modeBadge(m) {
+  if (!m) return null;
+  const ai = m.name === "ai";
+  return el("span", { class: `mode ${m.name}`, title: `${m.summary} (${m.why})` },
+    el("b", {}, ai ? "AI MODE" : "DEMO MODE"), ai ? m.drafter : "reference fixes · no API key");
 }
 
 async function doShip(btn) {

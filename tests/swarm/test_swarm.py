@@ -156,7 +156,8 @@ class User:
 
 
 def draft(old: str, new: str) -> Draft:
-    return Draft(PatchProposal(edits=[Edit(old=old, new=new)], rationale="t"), "test")
+    return Draft(PatchProposal(edits=[Edit(old=old, new=new)], rationale="t"), "test",
+                 "books.py", "get_by_title", "test")
 
 
 def test_locate_finds_functions_and_methods():
