@@ -17,11 +17,13 @@ npm run build      # type-check + static build in dist/
 
 | File | What it holds |
 |---|---|
-| `src/lib/deck/scenes.ts` | The 9 slides. Helpers: `t()` text, `r()` box, `l()` line/arrow; `reveal` = click step |
+| `src/lib/deck/scenes.ts` | The 10 slides. Helpers: `t()` text, `card()` styled box, `l()`/`arrow()` lines, `icon()`, `logo()`, `swarm()` background pattern; `reveal` = click step |
+| `src/lib/deck/rich.ts` | Inline styles inside a line: `{b:…}` bold, `{cyan:…}`, `{cb:…}` cyan bold, `{mint:…}` |
 | `src/lib/deck/notes.ts` | Speaker notes, one entry per slide, in order |
 | `src/lib/deck/export.ts` | PowerPoint export (pptxgenjs) |
 | `src/components/deck/` | The studio UI (`DeckStudio`) and slide renderer (`ScaledSlide`) |
-| `src/styles.css` | Theme colours and all deck styles |
+| `src/styles.css` | Theme colours, slide backgrounds and card styles (`variant-*`) |
+| `public/logo-full.png` | The logo used on the slides |
 
 Text on a slide can also be edited in the browser (click it), but those edits aren't saved:
 copy them back into `scenes.ts`.
@@ -36,11 +38,15 @@ copy them back into `scenes.ts`.
 
 ## Which version is this?
 
-This is the Lovable draft (8 slides plus a sources appendix), with slide 6 updated for the real
-demo apps. The PDF at the repo root, `SwarmShield-Pitch.pdf`, was exported from a later version
-made in Claude Slides (its source isn't in this repo): it adds a "The Gap" slide,
-fills in the team names, and drops the market slide. Placeholders still open here: the
-Darwin/Sparta boxes on slide 5, its sponsor sentence in the notes, and the team line on slide 8.
+The Lovable draft's structure, restyled to match the later Claude Slides version (the PDF at the
+repo root): gradient backgrounds, glowing cards, icons, the logo and the swarm pattern. It also
+picks up that version's content: the separate "The Gap" slide, the "why we're different" box on
+the solution slide, "Built with" in place of the sponsor placeholders, and the team names on the
+close. "Where we are" (slide 7) describes the real demo apps. `SwarmShield-Pitch.pdf` predates
+the restyle; re-export it with Export → Print / PDF.
+
+PowerPoint export keeps the layout, colours and text styles, but not gradients, glows or icons,
+and uses Space Grotesk / Inter only if they're installed.
 
 Changes from the Lovable export: plain Vite + React instead of TanStack Start, Nitro and
 `@lovable.dev/vite-tanstack-config`; runtime dependencies cut from 54 to 9;

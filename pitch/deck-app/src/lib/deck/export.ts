@@ -1,16 +1,62 @@
-import type { Scene, Tone } from "./scenes";
-// Exact user palette is shared through design-system variables in the browser.
+import type { Background, Element, Scene, Tone, Variant } from "./scenes";
+import { parseRich, SWARM_LINES, SWARM_NODES, type RunStyle } from "./rich";
+
+// PowerPoint can't do CSS gradients or glows, so each style maps to its closest solid look.
 export const exportPalette: Record<Tone, string> = {
   bg: "0B0F17",
   panel: "141A26",
   border: "232B3B",
   ink: "E8ECF2",
+  soft: "BFC7D5",
   muted: "8A94A6",
+  dim: "5B6576",
+  rose: "D9B8BC",
   cyan: "22D3EE",
   coral: "FF5C5C",
   mint: "34D399",
 };
-export async function makePowerPoint(scenes: Scene[]) {
+const backgrounds: Record<Background, string> = {
+  corner: "0D141E",
+  hook: "0D1720",
+  gap: "160E13",
+  center: "0D1720",
+};
+type Look = { fill?: string; line?: string; width?: number; dash?: boolean; radius?: number };
+const variants: Record<Variant, Look> = {
+  card: { fill: "131A27", line: "232B3B", width: 1, radius: 0.2 },
+  dark: { fill: "121823", line: "232B3B", width: 1, radius: 0.2 },
+  flat: { fill: "121822", line: "232B3B", width: 1, radius: 0.16 },
+  mint: { fill: "0E231E", line: "34D399", width: 2, radius: 0.2 },
+  cyan: { fill: "0F2733", line: "22D3EE", width: 2, radius: 0.2 },
+  coral: { fill: "1F1216", line: "FF5C5C", width: 1, radius: 0.2 },
+  wide: { fill: "0F2C2E", line: "34D399", width: 2, radius: 0.2 },
+  outline: { fill: "0E1A24", line: "22D3EE", width: 2, radius: 0.12 },
+  dashed: { fill: "0B0F17", line: "8A94A6", width: 2, dash: true, radius: 0.16 },
+  pill: { line: "232B3B", width: 2, dash: true, radius: 0.24 },
+  ring: { fill: "10303A", line: "22D3EE", width: 2 },
+  core: { fill: "22D3EE" },
+};
+const runColor: Record<RunStyle, Tone> = { b: "ink", cyan: "cyan", cb: "cyan", mint: "mint" };
+const fontFace = (e: Element) =>
+  e.font === "display" ? "Space Grotesk" : e.font === "mono" ? "JetBrains Mono" : "Inter";
+
+/** Fetches an image as a data URL (browser). Return null to leave the image out. */
+export type ImageLoader = (src: string) => Promise<string | null>;
+const fetchImage: ImageLoader = async (src) => {
+  try {
+    const blob = await (await fetch(src)).blob();
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+};
+
+export async function makePowerPoint(scenes: Scene[], loadImage: ImageLoader = fetchImage) {
   const { default: PptxGenJS } = await import("pptxgenjs");
   const pptx = new PptxGenJS();
   pptx.defineLayout({ name: "SWARMSHIELD", width: 20, height: 11.25 });
@@ -19,27 +65,70 @@ export async function makePowerPoint(scenes: Scene[]) {
   pptx.subject = "A security team of one gets a swarm.";
   pptx.author = "SwarmShield";
   pptx.theme = { headFontFace: "Space Grotesk", bodyFontFace: "Inter" };
+  const images = new Map<string, string | null>();
   for (const scene of scenes) {
     const s = pptx.addSlide();
-    s.background = { color: exportPalette.bg };
+    s.background = { color: backgrounds[scene.bg ?? "corner"] };
     s.addNotes(scene.notes);
     for (const e of scene.elements) {
       const box = { x: e.x / 96, y: e.y / 96, w: e.w / 96, h: e.h / 96 };
-      if (e.kind === "text")
-        s.addText(e.text ?? "", {
-          ...box,
-          fontFace:
-            e.font === "display" ? "Space Grotesk" : e.font === "mono" ? "JetBrains Mono" : "Inter",
-          fontSize: (e.size ?? 32) * 0.75,
-          color: exportPalette[e.tone ?? "ink"],
-          bold: e.bold ?? false,
-          align: e.align ?? "left",
-          valign: "top",
-          margin: 0,
-          breakLine: false,
-          paraSpaceAfter: 0,
-        });
-      else if (e.kind === "table")
+      if (e.kind === "text") {
+        const base = e.gradient === "cyan" ? "cyan" : (e.tone ?? "ink");
+        s.addText(
+          parseRich(e.text ?? "").map((run) => ({
+            text: run.text,
+            options: {
+              color: exportPalette[run.style ? runColor[run.style] : base],
+              bold: run.style === "b" || run.style === "cb" || (e.bold ?? false),
+            },
+          })),
+          {
+            ...box,
+            fontFace: fontFace(e),
+            fontSize: (e.size ?? 32) * 0.75,
+            align: e.align ?? "left",
+            valign: "top",
+            margin: 0,
+            paraSpaceAfter: 0,
+            ...(e.tracking ? { charSpacing: e.tracking * 0.75 } : {}),
+            ...(e.strike ? { strike: "sngStrike" as const } : {}),
+          },
+        );
+      } else if (e.kind === "image" && e.src) {
+        if (!images.has(e.src)) images.set(e.src, await loadImage(e.src));
+        const data = images.get(e.src);
+        if (data) s.addImage({ ...box, data });
+      } else if (e.kind === "swarm") {
+        // The decorative network, drawn as faint lines and dots.
+        const k = e.w / 900;
+        const px = (x: number) => (e.flip ? e.x + e.w - x * k : e.x + x * k) / 96;
+        const transparency = Math.round(100 - (e.opacity ?? 0.5) * 50);
+        const color = exportPalette[e.tone ?? "cyan"];
+        for (const [x1, y1, x2, y2] of SWARM_LINES) {
+          const [ax, bx] = [px(x1), px(x2)];
+          s.addShape("line", {
+            x: Math.min(ax, bx),
+            y: (e.y + Math.min(y1, y2) * k) / 96,
+            w: Math.abs(bx - ax),
+            h: (Math.abs(y2 - y1) * k) / 96,
+            flipH: bx < ax !== y2 < y1,
+            line: { color, width: 1, transparency },
+          });
+        }
+        for (const [cx, cy, r, o] of SWARM_NODES) {
+          const d = (2 * r * k) / 96;
+          s.addShape("ellipse", {
+            x: px(cx) - d / 2,
+            y: (e.y + cy * k) / 96 - d / 2,
+            w: d,
+            h: d,
+            fill: { color, transparency: Math.round(100 - (e.opacity ?? 0.5) * o * 100) },
+            line: { color, transparency: 100 },
+          });
+        }
+      } else if (e.kind === "icon") {
+        continue; // icons are decorative; PowerPoint gets the text only
+      } else if (e.kind === "table")
         s.addTable(
           (e.rows ?? []).map((row, i) =>
             row.map((text, j) => ({
@@ -52,39 +141,52 @@ export async function makePowerPoint(scenes: Scene[]) {
               },
             })),
           ),
-          {
-            ...box,
-            colW: [4.3, 5.8, 7.9],
-            rowH: 1.04,
-            fontFace: "Inter",
-            fontSize: 24,
-            margin: 18,
-            autoPage: false,
-            border: { pt: 1, color: exportPalette.border },
-          },
+          { ...box, fontFace: "Inter", fontSize: 24, margin: 18, autoPage: false },
         );
-      else {
-        const isLine = e.kind === "line";
-        s.addShape(isLine ? "line" : e.kind === "ellipse" ? "ellipse" : "rect", {
-          ...box,
-          fill: {
-            color: exportPalette[e.fill ?? "bg"],
-            transparency: isLine ? 100 : e.opacity ? 100 - e.opacity * 100 : 0,
-          },
+      else if (e.kind === "line") {
+        const flipH = e.w < 0 !== e.h < 0;
+        s.addShape("line", {
+          x: (e.x + Math.min(0, e.w)) / 96,
+          y: (e.y + Math.min(0, e.h)) / 96,
+          w: Math.abs(e.w) / 96,
+          h: Math.abs(e.h) / 96,
+          flipH,
           line: {
             color: exportPalette[e.tone ?? "border"],
-            width: isLine ? 1.25 : 1,
+            width: (e.width ?? 2) * 0.75,
             dashType: e.dashed ? "dash" : "solid",
-            ...(e.arrow ? { endArrowType: "triangle" as const } : {}),
+            ...(e.arrow
+              ? e.w < 0 || e.h < 0
+                ? { beginArrowType: "triangle" as const }
+                : { endArrowType: "triangle" as const }
+              : {}),
           },
+        });
+      } else {
+        const look: Look = e.variant
+          ? variants[e.variant]
+          : {
+              fill: exportPalette[e.fill ?? "bg"],
+              line: exportPalette[e.tone ?? "border"],
+              width: 1,
+              dash: e.dashed ?? false,
+            };
+        const ellipse = e.kind === "ellipse";
+        s.addShape(ellipse ? "ellipse" : look.radius ? "roundRect" : "rect", {
+          ...box,
+          ...(look.radius && !ellipse ? { rectRadius: look.radius } : {}),
+          fill: look.fill ? { color: look.fill } : { color: exportPalette.bg, transparency: 100 },
+          line: look.line
+            ? { color: look.line, width: look.width ?? 1, dashType: look.dash ? "dash" : "solid" }
+            : { color: exportPalette.bg, transparency: 100 },
         });
       }
     }
   }
   return pptx;
 }
-export async function exportPowerPoint(scenes: Scene[]) {
-  const pptx = await makePowerPoint(scenes);
+export async function exportPowerPoint(scenes: Scene[], loadImage?: ImageLoader) {
+  const pptx = await makePowerPoint(scenes, loadImage);
   const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(await pptx.write({ outputType: "arraybuffer" }));
   // Normalize known generator defects: dangling content types, duplicate shape IDs,
