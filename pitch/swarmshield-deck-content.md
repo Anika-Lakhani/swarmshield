@@ -136,7 +136,7 @@ Under the hood: Keewano stores every event and each customer's security memory. 
   - **VISION** — A fully autonomous loop: find → fix → verify → learn.
 - "What's still demo" box (small, honest):
   - Targets: VAmPI (open source, not ours) plus our three demo apps
-  - Pushes are simulated; fixes merge locally, not as a GitHub PR
+  - Pushes are scripted; fixes merge locally, not as a GitHub PR
   - Offline, fixes come from reference patches; Gemini drafts them with a key
   - Live: 6 VAmPI bugs fixed in ~20 s; each new push fixed in ~8 s
 
@@ -144,7 +144,7 @@ Under the hood: Keewano stores every event and each customer's security memory. 
 Horizontal three-step timeline; TODAY is solid/highlighted, NEXT is outlined, VISION is faded/dashed. The "what's still demo" box sits beneath in a subtle bordered card.
 
 **Speaker notes**
-Here's what's real today. A parallel swarm attacks every release with real requests: a scout maps the API, four specialists attack in parallel, and a healer team drafts the fix, writes a regression test that fails on the old code, attacks again and merges, either after a human approves or on autopilot, which merges only when every check passes and otherwise waits for a person. We point it at VAmPI, an open-source vulnerable API we didn't write, as well as our own three demo apps. To be transparent about what's still demo: the developer pushes that trigger each run are simulated, and fixes merge into a local branch rather than opening a GitHub pull request. Next: real pushes and pull requests on your own repos. The vision is a fully autonomous loop: find, fix, verify, and learn.
+Here's what's real today. A parallel swarm attacks every release with real requests: a scout maps the API, four specialists attack in parallel, and a healer team drafts the fix, writes a regression test that fails on the old code, attacks again and merges, either after a human approves or on autopilot, which merges only when every check passes and otherwise waits for a person. We point it at VAmPI, an open-source vulnerable API we didn't write, as well as our own three demo apps. To be transparent about what's still demo: the developer pushes that trigger each run are scripted, and fixes merge into a local branch rather than opening a GitHub pull request. Next: real pushes and pull requests on your own repos. The vision is a fully autonomous loop: find, fix, verify, and learn.
 
 ---
 

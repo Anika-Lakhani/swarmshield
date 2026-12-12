@@ -370,7 +370,7 @@ const stages: [string, string, Variant, Tone][] = [
 ];
 const stillDemo: [string, Tone][] = [
   ["Targets: VAmPI (open source, not ours) plus our three demo apps", "soft"],
-  ["Pushes are simulated; fixes merge locally, not as a GitHub PR", "soft"],
+  ["Pushes are scripted; fixes merge locally, not as a GitHub PR", "soft"],
   ["Offline, fixes come from reference patches; Gemini drafts them with a key", "soft"],
   ["Live: 6 VAmPI bugs fixed in ~20 s; each new push fixed in ~8 s", "mint"],
 ];
