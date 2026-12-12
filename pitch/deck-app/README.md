@@ -38,7 +38,7 @@ copy them back into `scenes.ts`.
 
 This is the Lovable draft (8 slides plus a sources appendix), with slide 6 updated for the real
 demo apps. The PDF at the repo root, `SwarmShield-Pitch.pdf`, was exported from a later version
-made in Claude Slides (`pitch/deck/` holds an earlier copy of it): it adds a "The Gap" slide,
+made in Claude Slides (its source isn't in this repo): it adds a "The Gap" slide,
 fills in the team names, and drops the market slide. Placeholders still open here: the
 Darwin/Sparta boxes on slide 5, its sponsor sentence in the notes, and the team line on slide 8.
 

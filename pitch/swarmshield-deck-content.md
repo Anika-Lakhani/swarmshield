@@ -1,6 +1,6 @@
 # SwarmShield — Pitch Deck Content
 
-> Original source content used for the Lovable draft. The editable deck is `pitch/deck-app/` (rebuilt from the Lovable export). `pitch/deck/` holds the later Claude Slides version; this file is kept for reference.
+> Original source content used for the Lovable draft. The editable deck is `pitch/deck-app/` (rebuilt from the Lovable export). This file is kept for reference.
 > Source content for the SpeedHacks 2026 pitch deck. Each `## Slide` section is one slide.
 > **On-slide copy** is what appears on the slide. **Visual** describes the layout.
 > **Speaker notes** go in the slide's presenter notes, not on the slide.
