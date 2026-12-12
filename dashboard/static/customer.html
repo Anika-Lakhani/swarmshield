@@ -34,6 +34,14 @@
   .sev.critical{background:#b91c1c}.sev.high{background:var(--red)}.sev.medium{background:var(--amber)}.sev.low{background:var(--grey)}
   .allclear{text-align:center;padding:22px;border:1px solid var(--green);border-radius:10px;background:color-mix(in srgb,var(--green) 8%,var(--card));color:var(--green);font-weight:600}
   .ok{color:var(--green);font-weight:600}
+  .diff{font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 0;margin:10px 0 6px;overflow-x:auto;max-width:100%}
+  .diff div{padding:0 10px;white-space:pre}
+  .diff .dadd{background:color-mix(in srgb,var(--green) 16%,transparent)}
+  .diff .ddel{background:color-mix(in srgb,var(--red) 16%,transparent)}
+  .diff .dh{color:var(--muted)}
+  .diff .dhunk{color:var(--muted);font-style:italic}
+  .dl{font-size:13px}
+  button.ghost{background:transparent;color:inherit;border:1px solid var(--line)}
   .toast{text-align:center;color:var(--muted);min-height:20px;margin-top:10px}
   .mdcard{border:1px solid var(--line);border-radius:10px;padding:4px 18px;background:var(--card)}
   .mdcard.shared{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 6%,var(--card)),var(--card))}
@@ -103,6 +111,7 @@ const FRIENDLY = {
 };
 
 let busy = false;
+let patchable = false;
 const setBusy = b => { busy = b; $("run").disabled = b; };
 const toast = (t, spin=false) => { $("toast").replaceChildren(); if (spin) $("toast").append(el("span",{class:"spin"})," "); if (t) $("toast").append(document.createTextNode(t)); };
 
@@ -158,15 +167,23 @@ async function showResults(flash) {
 function findingCard(v) {
   const f = FRIENDLY[v.scenario_id] || { name: v.scenario_id, why: v.invariant || "" };
   const sev = (v.severity || "high").toLowerCase();
+  const patchBox = patchable
+    ? el("div", { class: "patch" },
+        el("div", { class: "lbl" }, "Fix"),
+        el("div", {}, "SwarmShield drafts a code patch for the vulnerable function. Code checks it "
+          + "(scope, imports, dangerous calls) before you see it; nothing deploys until you approve."))
+    : el("div", { class: "patch" },
+        el("div", { class: "lbl" }, "Suggested fix (simulated site)"),
+        el("div", {}, "Switch this endpoint to its patched build (turns off ",
+          el("code", {}, v.flag || "the weakness"), "), redeploy, and re-attack to confirm."));
   const card = el("div", { class: "finding" },
     el("h3", {}, f.name, " ", el("span", { class: `sev ${sev}` }, sev)),
     el("div", { class: "why" }, f.why),
     proofBlock(v),
-    el("div", { class: "patch" },
-      el("div", { class: "lbl" }, "Suggested fix"),
-      el("div", {}, "Switch this endpoint to its patched build (turns off ",
-        el("code", {}, v.flag || "the weakness"), "), redeploy, and re-attack to confirm the fix holds.")),
-    el("div", {}, el("button", { onclick: () => fix(v, card) }, "✓ Approve & apply fix")));
+    patchBox,
+    el("div", { class: "actions" }, patchable
+      ? el("button", { onclick: () => propose(v, card) }, "Propose code fix")
+      : el("button", { onclick: () => applyFix(v, card, null) }, "✓ Approve & apply fix")));
   return card;
 }
 function proofBlock(v) {
@@ -182,29 +199,82 @@ function proofBlock(v) {
     el("ol", {}, ...rows),
     v.notes ? el("div", { class: "muted" }, v.notes) : "");
 }
-async function fix(v, card) {
+function diffView(diff) {
+  const lines = diff.split("\n").map(l => el("div", {
+    class: l.startsWith("+++") || l.startsWith("---") ? "dh"
+      : l.startsWith("@@") ? "dhunk" : l.startsWith("+") ? "dadd" : l.startsWith("-") ? "ddel" : "",
+  }, l || " "));
+  return el("pre", { class: "diff" }, ...lines);
+}
+function downloadLink(diff, name) {
+  const a = el("a", { class: "dl" }, "Download .diff");
+  a.href = URL.createObjectURL(new Blob([diff], { type: "text/x-diff" }));
+  a.download = name;
+  return a;
+}
+function setActions(card, ...kids) { card.querySelector(".actions").replaceChildren(...kids); }
+async function propose(v, card) {
   if (busy) return;
   setBusy(true);
-  const btn = card.querySelector("button"); btn.disabled = true; btn.textContent = "Applying & re-verifying…";
+  setActions(card, el("span", { class: "muted" }, "Drafting and checking a patch…"));
   try {
-    const r = await post(`${base}/fix`, { scenario_id: v.scenario_id });
+    const r = await post(`${base}/fix/propose`, { scenario_id: v.scenario_id });
+    const who = r.patcher === "gemini" ? `Gemini (${r.model || "model"})` : "reference fix";
+    card.querySelector(".patch").replaceChildren(
+      el("div", { class: "lbl" }, `Proposed patch · ${who} · passed code checks`),
+      el("div", {}, r.rationale),
+      r.fallback_reason ? el("div", { class: "muted" }, `Model patch not used: ${r.fallback_reason}`) : "",
+      diffView(r.diff),
+      downloadLink(r.diff, `${v.scenario_id}.diff`));
+    setActions(card,
+      el("button", { onclick: () => applyFix(v, card, r.proposal_id) }, "✓ Approve & deploy patch"),
+      " ", el("button", { class: "ghost", onclick: () => showResults(false) }, "Discard"));
+  } catch (e) {
+    toast(`Could not draft a valid patch: ${e.message}`);
+    setActions(card, el("button", { onclick: () => propose(v, card) }, "Propose code fix"));
+  } finally { setBusy(false); }
+}
+async function applyFix(v, card, proposal_id) {
+  if (busy) return;
+  setBusy(true);
+  setActions(card, el("span", { class: "muted" }, "Deploying and re-attacking…"));
+  try {
+    const r = await post(`${base}/fix`, { scenario_id: v.scenario_id, proposal_id });
+    const box = card.querySelector(".patch");
     if (r.fixed) {
       card.classList.add("fixed");
-      card.querySelector(".patch").replaceChildren(
-        el("div", { class: "lbl" }, "Applied & verified"),
-        el("div", {}, "Disabled ", el("code", {}, r.flag), " and redeployed as ", el("code", {}, r.code_revision),
-          ". Re-attack verdict: ", el("span", { class: "ok" }, "not reproduced ✓")));
-      btn.remove();
       const sevEl = card.querySelector("h3 .sev");
       if (sevEl) sevEl.replaceWith(el("span", { class: "sev low" }, "fixed"));
+      if (r.mode === "code_patch") {
+        const kept = r.checked.length - 1;
+        box.replaceChildren(
+          el("div", { class: "lbl" }, "Patched, deployed & verified"),
+          el("div", {}, "Patched ", el("code", {}, r.functions.join(", ")), " and redeployed as ",
+            el("code", {}, r.code_revision), ". ",
+            r.flag_still_on ? ["The ", el("code", {}, r.flag), " flag still selects the vulnerable build, so the code is what holds. "] : "",
+            "Re-attack: ", el("span", { class: "ok" }, "not reproduced ✓"),
+            ` · ${kept} other check${kept === 1 ? "" : "s"} unchanged.`),
+          el("details", {}, el("summary", {}, "Deployed diff"), diffView(r.diff)));
+      } else {
+        box.replaceChildren(
+          el("div", { class: "lbl" }, "Applied & verified"),
+          el("div", {}, "Disabled ", el("code", {}, r.flag), " and redeployed as ", el("code", {}, r.code_revision),
+            ". Re-attack verdict: ", el("span", { class: "ok" }, "not reproduced ✓")));
+      }
+      setActions(card);
       toast("Fixed and verified. Lesson shared to the intelligence layer below.");
     } else {
-      btn.disabled = false; btn.textContent = "✓ Approve & apply fix";
-      toast(`Fix did not hold (verdict: ${r.verdict}).`);
+      const why = (r.regressions || []).length
+        ? `it changed ${r.regressions.map(x => x.scenario_id).join(", ")}`
+        : `re-attack verdict was ${r.verdict}`;
+      toast(`Patch did not hold (${why}); rolled back to ${r.code_revision}.`);
+      setActions(card, el("button", { onclick: () => patchable ? propose(v, card) : applyFix(v, card, null) }, "Try again"));
     }
     await Promise.all([loadMeta(), loadMds(true)]);
-  } catch (e) { toast(`Fix failed: ${e.message}`); btn.disabled = false; btn.textContent = "✓ Approve & apply fix"; }
-  finally { setBusy(false); }
+  } catch (e) {
+    toast(`Fix failed: ${e.message}`);
+    setActions(card, el("button", { onclick: () => patchable ? propose(v, card) : applyFix(v, card, null) }, "Try again"));
+  } finally { setBusy(false); }
 }
 
 // ---- the markdown pages, front and center ----
@@ -231,6 +301,7 @@ async function loadMds(flash) {
   const cs = await api("/api/customers").catch(() => []);
   const me = cs.find(c => c.customer_id === id);
   $("apptype").textContent = me?.app_type || "customer";
+  patchable = (await api(`${base}/patchable`).catch(() => ({}))).patchable === true;
   await Promise.all([loadMeta(), loadMds(false)]);
 })();
 </script></body></html>

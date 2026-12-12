@@ -21,6 +21,11 @@ class ScenarioBody(BaseModel):
     scenario_id: str
 
 
+class FixBody(BaseModel):
+    scenario_id: str
+    proposal_id: str | None = None
+
+
 class ApproveBody(BaseModel):
     run_id: str
     scenario_id: str
@@ -76,6 +81,10 @@ def create_app(data: DashboardData | None = None, world=None) -> FastAPI:
     def features():
         return {"write": world is not None}
 
+    @app.get("/api/customer/{customer_id}/patchable")
+    def patchable(customer_id: str):
+        return {"patchable": world is not None and world.patchable(customer(customer_id))}
+
     @app.get("/")
     def index():
         return FileResponse(STATIC / "index.html")
@@ -91,6 +100,7 @@ def create_app(data: DashboardData | None = None, world=None) -> FastAPI:
 
 def _register_write_routes(app: FastAPI, world, customer) -> None:
     from attack.catalog.generation import PromotionError
+    from attack.remediate.patch import PatchRejected
     from dashboard.demo import RunBusy, RunOptions
 
     @app.post("/api/customer/{customer_id}/run")
@@ -118,10 +128,21 @@ def _register_write_routes(app: FastAPI, world, customer) -> None:
     def reset(customer_id: str):
         return world.reset_demo(customer(customer_id))
 
-    @app.post("/api/customer/{customer_id}/fix")
-    def fix(customer_id: str, body: ScenarioBody):
+    @app.post("/api/customer/{customer_id}/fix/propose")
+    def propose_fix(customer_id: str, body: ScenarioBody):
         try:
-            return world.fix(customer(customer_id), body.scenario_id)
+            return world.propose_fix(customer(customer_id), body.scenario_id)
+        except PatchRejected as e:
+            raise HTTPException(422, f"no valid patch: {e}") from e
+        except KeyError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/customer/{customer_id}/fix")
+    def fix(customer_id: str, body: FixBody):
+        try:
+            return world.fix(customer(customer_id), body.scenario_id, body.proposal_id)
+        except PatchRejected as e:
+            raise HTTPException(422, f"no valid patch: {e}") from e
         except KeyError as e:
             raise HTTPException(400, str(e)) from e
 

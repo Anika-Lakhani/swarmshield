@@ -12,6 +12,7 @@ from attack.agent import DummyPlanner
 from attack.catalog import load_catalog
 from attack.catalog.generation import DEFAULT_CATALOG_DIR
 from attack.remediate import DummyFlagFixer, FixRequest, GeminiFlagFixer
+from attack.remediate.patch import Edit, PatchProposal, PatchRejected, ReferencePatcher
 from dashboard.app import create_app
 from dashboard.demo import DemoWorld, RunBusy, RunOptions
 
@@ -19,6 +20,7 @@ from dashboard.demo import DemoWorld, RunBusy, RunOptions
 def world(tmp_path, **kw):
     kw.setdefault("planner", DummyPlanner())
     kw.setdefault("fixer", DummyFlagFixer())
+    kw.setdefault("patcher", ReferencePatcher())  # never call a live model from tests
     return DemoWorld(memory_dir=tmp_path, **kw)
 
 
@@ -131,17 +133,73 @@ def test_unknown_flag_rejected(tmp_path):
 # -- fix -----------------------------------------------------------------------------------
 
 
-def test_fix_flips_flag_and_clears_vulnerability(tmp_path):
+def test_code_patch_fixes_weakness_with_flag_still_on(tmp_path):
     w = world(tmp_path)
     wait(w, w.start_run("customer-a", RunOptions()))
-    rev_before = w.sites["customer-a"].meta()["code_revision"]
-    result = w.fix("customer-a", "SCN-IDOR-001")
-    assert result["flag"] == "idor_orders"
+    site = w.sites["customer-a"]
+    rev_before = site.meta()["code_revision"]
+
+    proposal = w.propose_fix("customer-a", "SCN-IDOR-001")
+    assert proposal["mode"] == "code_patch" and proposal["functions"] == ["get_order"]
+    assert '-        check_owner = not flags.get("idor_orders", False)' in proposal["diff"]
+    assert site.source == site.original_source  # proposing deploys nothing
+
+    result = w.fix("customer-a", "SCN-IDOR-001", proposal["proposal_id"])
     assert result["fixed"] is True and result["verdict"] == "not_reproduced"
-    assert flags_of(w, "customer-a")["idor_orders"] is False
-    assert w.sites["customer-a"].meta()["code_revision"] != rev_before
+    assert result["flag_still_on"] is True  # the code holds, not the flag
+    assert flags_of(w, "customer-a")["idor_orders"] is True
+    assert result["regressions"] == [] and "SCN-RATE-001" in result["checked"]
+    assert site.meta()["code_revision"] != rev_before
+    assert 'flags.get("idor_orders"' not in site.source and site.patches == ["SCN-IDOR-001"]
     vulns = w.data.vulnerabilities("customer-a")["vulnerabilities"]
     assert "SCN-IDOR-001" not in [v["scenario_id"] for v in vulns]
+
+    with pytest.raises(PatchRejected, match="already patched"):
+        w.propose_fix("customer-a", "SCN-IDOR-001")
+    w.reset_demo("customer-a")
+    assert site.source == site.original_source and site.patches == []
+
+
+class _CosmeticPatcher:
+    """Valid, in-scope edit that changes a message and fixes nothing."""
+
+    name = "cosmetic"
+
+    def propose(self, request):
+        edit = Edit(old='raise HTTPException(404, "order not found")',
+                    new='raise HTTPException(404, "order missing")')
+        return PatchProposal(edits=[edit], rationale="tweak"), None
+
+
+def test_patch_that_does_not_hold_is_rolled_back(tmp_path):
+    w = world(tmp_path, patcher=_CosmeticPatcher())
+    wait(w, w.start_run("customer-a", RunOptions()))
+    site = w.sites["customer-a"]
+    result = w.fix("customer-a", "SCN-IDOR-001")
+    assert result["patcher"] == "cosmetic"
+    assert result["fixed"] is False and result["rolled_back"] is True
+    assert result["verdict"] == "confirmed"
+    assert site.source == site.original_source and site.patches == []
+
+
+def test_proposal_ids_are_single_use_and_scoped(tmp_path):
+    w = world(tmp_path)
+    wait(w, w.start_run("customer-a", RunOptions()))
+    pid = w.propose_fix("customer-a", "SCN-IDOR-001")["proposal_id"]
+    with pytest.raises(KeyError):
+        w.fix("customer-a", "SCN-RESET-001", pid)  # proposal is for another scenario
+    with pytest.raises(KeyError):
+        w.fix("customer-a", "SCN-IDOR-001", pid)  # ...and was consumed by that attempt
+
+
+def test_simulated_customer_still_uses_flag_fix(tmp_path):
+    w = world(tmp_path)
+    w.set_flags("customer-c", {"unsafe_input_handling": True})
+    assert not w.patchable("customer-c")
+    result = w.fix("customer-c", "SCN-INJ-001")
+    assert result["mode"] == "flag" and result["fixed"] is True
+    with pytest.raises(KeyError):
+        w.propose_fix("customer-c", "SCN-INJ-001")
 
 
 def test_fix_unknown_scenario_rejected(tmp_path):
@@ -206,8 +264,15 @@ def test_http_run_and_gates(tmp_path):
     assert {x["flag"]: x["on"] for x in flags["flags"]}["idor_orders"] is False
     assert c.post("/api/customer/customer-a/reset").status_code == 200
 
-    fixed = c.post("/api/customer/customer-a/fix", json={"scenario_id": "SCN-IDOR-001"}).json()
-    assert fixed["fixed"] is True
+    prop = c.post("/api/customer/customer-a/fix/propose", json={"scenario_id": "SCN-IDOR-001"})
+    assert prop.status_code == 200 and prop.json()["diff"].startswith("--- a/sites/customer_a/")
+    body = {"scenario_id": "SCN-IDOR-001", "proposal_id": prop.json()["proposal_id"]}
+    fixed = c.post("/api/customer/customer-a/fix", json=body).json()
+    assert fixed["fixed"] is True and fixed["mode"] == "code_patch"
+    again = c.post("/api/customer/customer-a/fix/propose", json={"scenario_id": "SCN-IDOR-001"})
+    assert again.status_code == 422
+    assert c.get("/api/customer/customer-a/patchable").json() == {"patchable": True}
+    assert c.get("/api/customer/customer-c/patchable").json() == {"patchable": False}
     bad = c.post("/api/customer/customer-a/fix", json={"scenario_id": "SCN-NOPE"})
     assert bad.status_code == 400
     assert c.get("/api/customer/customer-a/generated").json() == {"generated": []}

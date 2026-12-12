@@ -71,7 +71,7 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync                      # create .venv and install everything
-uv run pytest                # 480+ tests
+uv run pytest                # 520+ tests
 ```
 
 **Run the full demo** (nothing else needs to be running; sites and store are in-process fakes):
@@ -152,12 +152,22 @@ reproduction (one report = low; two customers = high).
 | **customer-a** (e-commerce) | A real FastAPI app. Each flag switches a route between its patched code and a genuinely vulnerable version: a missing ownership check (`/orders/{id}`), no attempt limiter (`/login`, `/login/verify-otp`), sequential reset tokens. |
 | **customer-b** (multi-tenant SaaS) | A real FastAPI app with two tenant orgs: a missing tenant check (`/api/accounts/{id}`, BOLA), an admin list that checks login but not role (`/admin/users`), and a webhook tester that skips its outbound-URL check (SSRF). Outbound calls go through a simulated network, so the SSRF can only reach fake internal hosts and the app never opens a real socket. |
 | **customer-c** (CMS) | Still simulated: a `FakeSite` answers marked probes with canned responses, and the verifier cross-checks the response with the site's flag. |
-| **"Fix"** | Switches the endpoint to its patched build and re-attacks to confirm the verdict flips. It does not write a code patch. |
+| **Fix** (real apps) | A real code patch. Gemini (or a hand-written reference fix offline) drafts edits to the vulnerable function; code validates them; you review the diff and approve; the app is redeployed from the patched source and re-attacked **with the vulnerable flag still on**. |
+| **Fix** (customer-c) | Simulated: switches the endpoint's flag off and re-attacks. |
 | **Planner** | Gemini when `GEMINI_API_KEY` is set; otherwise a deterministic planner. |
 
 Behaviour checks find the real apps' weaknesses with no access to the flags. The flag registry
 is still the ground truth used to **score** the verifier: all 8 flag combinations of each real
 app are tested and every verdict must match.
+
+**How a fix is proven.** "Propose code fix" sends the model only the function(s) that contain
+the vulnerable code path, plus the request trail that proved the attack. Code then decides
+whether the patch can run at all: every edit must land exactly once inside those functions, and
+the result must parse, add no imports, functions or flag writes, and use none of a list of
+dangerous names (`os`, `subprocess`, `eval`, `open`, dunders and so on). A patch that fails falls
+back to the reference fix, and the dashboard says why. After you approve, the app is rebuilt
+from the patched source with its flags untouched, and every scenario is re-run. The patch stays
+only if the weakness is gone and no other verdict changed; otherwise it is rolled back.
 
 **The cross-customer loop, for real.** A test runs both real apps back to back: customer-a's
 IDOR is proven by behaviour and turned into a tenant-neutral lesson. customer-b's planner
@@ -198,7 +208,7 @@ independent reproductions raise the lesson's confidence to high.
 | customer-a demo app with real vulnerable builds | ✅ Built and tested |
 | customer-b demo app (BOLA, role check, SSRF) with real vulnerable builds | ✅ Built and tested |
 | customer-c real app | 🚧 Simulated for now |
-| Fixes as generated code patches | 🚧 Planned; today a fix switches to the patched build |
+| Code-patch fixes: draft, validate, review, deploy, re-attack, roll back | ✅ Built and tested |
 | Real Keewano sink | 🚧 Stub |
 
 ## 👥 Team

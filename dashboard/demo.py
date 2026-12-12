@@ -37,9 +37,19 @@ from attack.harness.approval import ApprovalQueue
 from attack.harness.config import RunBudget, RunConfig
 from attack.harness.run import RunReport, run
 from attack.remediate import DummyFlagFixer, Fixer, FixRequest, GeminiFlagFixer
+from attack.remediate.patch import (
+    GeminiPatcher,
+    Patcher,
+    PatchRejected,
+    PatchRequest,
+    ReferencePatcher,
+    ValidatedPatch,
+    locate_flag_functions,
+    propose_patch,
+)
 from dashboard.data import MEMORY_DIR, DashboardData
 from distill.loop import after_run
-from sites.inprocess import has_live_site, live_site
+from sites.inprocess import has_live_site, live_site, redeploy
 
 # Weakness flags seeded ON at startup, standing in for a "bad deploy" (dashboard spec beat 2).
 # customer-b ships the same class of bug (object-level authz) so the shared lesson learned on
@@ -116,6 +126,7 @@ class DemoWorld:
         keewano=None,
         site_factory=None,
         live_sites: bool = True,
+        patcher: Patcher | None = None,
     ):
         self._catalog_dir = catalog_dir
         self._memory_dir = memory_dir
@@ -151,6 +162,9 @@ class DemoWorld:
         self._planner_override = planner
         self._generator_override = generator
         self._fixer = fixer or (_maybe(GeminiFlagFixer) or DummyFlagFixer())
+        # Code-patch remediation for real apps: Gemini drafts, code validates, a human approves.
+        self._patcher: Patcher = patcher or (_maybe(GeminiPatcher) or ReferencePatcher())
+        self._proposals: dict[str, tuple[str, str, ValidatedPatch]] = {}
         self._gemini_planner = None if planner else _maybe(GeminiPlanner)
         self._gemini_generator = None if generator else _maybe(GeminiGenerator)
 
@@ -235,7 +249,124 @@ class DemoWorld:
 
     # -- fix -----------------------------------------------------------------------------
 
-    def fix(self, customer_id: str, scenario_id: str) -> dict[str, Any]:
+    def patchable(self, customer_id: str) -> bool:
+        return getattr(self.sites[customer_id], "source", None) is not None
+
+    def propose_fix(self, customer_id: str, scenario_id: str) -> dict[str, Any]:
+        """Draft and validate a code patch for a confirmed weakness; nothing is deployed."""
+        site = self.sites[customer_id]
+        if not self.patchable(customer_id):
+            raise KeyError(f"{customer_id} is simulated; it has no source to patch")
+        scenario = self.catalog.get(scenario_id)
+        allowed = self._flags_for_scenario(customer_id, scenario_id)
+        if scenario is None or not allowed:
+            raise KeyError(f"no vulnerability flag governs {scenario_id} for {customer_id}")
+        functions = locate_flag_functions(site.source, allowed[0])
+        if not functions:
+            raise PatchRejected("no vulnerable code path left for this weakness (already patched)")
+        request = PatchRequest(
+            customer_id=customer_id,
+            scenario_id=scenario_id,
+            title=scenario.title,
+            invariant=scenario.invariant,
+            weakness_class=scenario.weakness_class,
+            flag=allowed[0],
+            file=site.source_file,
+            functions=functions,
+            evidence=self._evidence(customer_id, scenario_id),
+        )
+        patch = propose_patch(request, site.source, self._patcher)
+        proposal_id = f"fix-{uuid.uuid4().hex[:8]}"
+        with self._registry_lock:
+            self._proposals[proposal_id] = (customer_id, scenario_id, patch)
+        return {
+            "proposal_id": proposal_id,
+            "mode": "code_patch",
+            "file": site.source_file,
+            "functions": patch.functions,
+            "diff": patch.diff,
+            "rationale": patch.rationale,
+            "patcher": patch.patcher,
+            "model": patch.model,
+            "fallback_reason": patch.fallback_reason,
+        }
+
+    def fix(
+        self, customer_id: str, scenario_id: str, proposal_id: str | None = None
+    ) -> dict[str, Any]:
+        """Real apps: deploy an approved code patch (proposing one first if none is given),
+        re-attack with the flags untouched, and keep it only if the weakness is gone and no
+        other verdict changed. Simulated sites: switch the governing flag off."""
+        if self.patchable(customer_id):
+            return self._apply_patch(customer_id, scenario_id, proposal_id)
+        return self._flag_fix(customer_id, scenario_id)
+
+    def _apply_patch(self, customer_id: str, scenario_id: str, proposal_id: str | None):
+        if proposal_id is None:
+            proposal_id = self.propose_fix(customer_id, scenario_id)["proposal_id"]
+        with self._registry_lock:
+            entry = self._proposals.pop(proposal_id, None)
+        if entry is None or entry[:2] != (customer_id, scenario_id):
+            raise KeyError(f"unknown fix proposal {proposal_id!r} for {scenario_id}")
+        patch = entry[2]
+        site = self.sites[customer_id]
+        before = self._latest_verdicts(customer_id)
+        previous_source = site.source
+        revision = redeploy(site, patch.source)
+        job = self.run_sync(customer_id, RunOptions(offline=True, auto_approve=True))
+        after = (
+            {o.scenario_id: o.verdict.value for o in job.report.outcomes} if job.report else {}
+        )
+        regressions = [
+            {"scenario_id": sid, "before": was, "after": after.get(sid)}
+            for sid, was in before.items()
+            if sid != scenario_id and sid in after and after[sid] != was
+        ]
+        verdict = after.get(scenario_id)
+        fixed = verdict == "not_reproduced" and not regressions
+        flag = self._flags_for_scenario(customer_id, scenario_id)[0]
+        if fixed:
+            site.patches.append(scenario_id)
+        else:  # a patch that doesn't hold, or breaks something else, never stays deployed
+            revision = redeploy(site, previous_source)
+        return {
+            "mode": "code_patch",
+            "flag": flag,
+            "flag_still_on": bool(site.meta()["flags"].get(flag)),
+            "diff": patch.diff,
+            "functions": patch.functions,
+            "rationale": patch.rationale,
+            "patcher": patch.patcher,
+            "fallback_reason": patch.fallback_reason,
+            "run_id": job.run_id,
+            "verdict": verdict,
+            "regressions": regressions,
+            "checked": sorted(after),
+            "fixed": fixed,
+            "rolled_back": not fixed,
+            "code_revision": revision,
+        }
+
+    def _latest_verdicts(self, customer_id: str) -> dict[str, str]:
+        latest: dict[str, str] = {}
+        for e in self.keewano.get_slice(customer_id, event_type="swarm.verdict", limit=1000):
+            latest[e["scenario_id"]] = e["verdict"]
+        return latest
+
+    def _evidence(self, customer_id: str, scenario_id: str) -> list[str]:
+        probes = [
+            e
+            for e in self.keewano.get_slice(customer_id, event_type="swarm.probe", limit=1000)
+            if e.get("scenario_id") == scenario_id
+        ]
+        steps = ((probes[-1].get("attrs") or {}).get("steps") or []) if probes else []
+        return [
+            f"{st.get('role')}: {st.get('method')} {st.get('path')} -> {st.get('status')}"
+            + (f" ({st['note']})" if st.get("note") else "")
+            for st in steps
+        ]
+
+    def _flag_fix(self, customer_id: str, scenario_id: str) -> dict[str, Any]:
         allowed = self._flags_for_scenario(customer_id, scenario_id)
         if not allowed:
             raise KeyError(f"no vulnerability flag governs {scenario_id} for {customer_id}")
@@ -259,6 +390,7 @@ class DemoWorld:
             else None
         )
         return {
+            "mode": "flag",
             "flag": decision.flag,
             "rationale": decision.rationale,
             "run_id": job.run_id,
@@ -289,6 +421,10 @@ class DemoWorld:
         return self.data.flags(customer_id)
 
     def reset_demo(self, customer_id: str) -> dict[str, Any]:
+        site = self.sites[customer_id]
+        if self.patchable(customer_id) and site.source != site.original_source:
+            redeploy(site, site.original_source)  # undo deployed code patches
+            site.patches.clear()
         # Go through set_flags so it works for both FakeSite and the live HTTP SiteClient.
         self.sites[customer_id].set_flags(self._seed_flags(customer_id))
         self._bump_revision(customer_id)
