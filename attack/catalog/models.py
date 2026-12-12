@@ -39,7 +39,13 @@ class ExpectedSignal(BaseModel):
     owner_is_other: bool = False
 
 
-CheckKind = Literal["idor_cross_user", "missing_attempt_limit", "predictable_reset_token"]
+CheckKind = Literal[
+    "idor_cross_user",
+    "missing_attempt_limit",
+    "predictable_reset_token",
+    "function_level_authz",
+    "ssrf_internal_fetch",
+]
 
 
 class Check(BaseModel):

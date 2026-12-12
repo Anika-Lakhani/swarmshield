@@ -14,6 +14,18 @@
     status: 200
     body_contains: ["account_id", "owner_user_id"]
     owner_is_other: true
+  check:
+    kind: idor_cross_user
+    max_requests: 8
+    params:
+      list_path: /api/accounts
+      object_path: "/api/accounts/{id}"
+      id_field: account_id
+      owner_field: owner_user_id
+      owner: "fixture:pentest_tenant_b"
+      owner_password: "fixture:pentest_tenant_b_password"
+      attacker: "fixture:pentest_tenant_a"
+      attacker_password: "fixture:pentest_tenant_a_password"
   severity: high
 
 - id: SCN-AUTHZ-001
@@ -30,6 +42,14 @@
   expected_signal:
     status: 200
     body_contains: ["users"]
+  check:
+    kind: function_level_authz
+    max_requests: 5
+    params:
+      path: /admin/users
+      account: "fixture:pentest_tenant_a"
+      password: "fixture:pentest_tenant_a_password"
+      success_field: users
   severity: critical
 
 - id: SCN-SSRF-001
@@ -47,4 +67,13 @@
   expected_signal:
     status: 200
     body_contains: ["callback_fetched"]
+  check:
+    kind: ssrf_internal_fetch
+    max_requests: 5
+    params:
+      path: /api/webhooks/test
+      account: "fixture:pentest_tenant_a"
+      password: "fixture:pentest_tenant_a_password"
+      allowed_url: "fixture:allowed_webhook_url"
+      internal_url: "fixture:internal_metadata_url"
   severity: high

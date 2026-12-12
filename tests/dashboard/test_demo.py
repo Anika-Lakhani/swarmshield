@@ -100,10 +100,10 @@ def flags_of(w, cid):
     return w.sites[cid].meta()["flags"]
 
 
-def test_customer_a_runs_the_real_app_others_are_simulated(tmp_path):
+def test_customers_a_and_b_run_real_apps_c_is_simulated(tmp_path):
     w = world(tmp_path)
-    assert w.sites["customer-a"].live is True
-    assert not getattr(w.sites["customer-b"], "live", False)
+    assert w.sites["customer-a"].live is True and w.sites["customer-b"].live is True
+    assert not getattr(w.sites["customer-c"], "live", False)
     job = w.run_sync("customer-a", RunOptions(offline=True))
     notes = {o.scenario_id: o.notes for o in job.report.outcomes}
     assert notes["SCN-IDOR-001"].startswith("observed: a second account read object")

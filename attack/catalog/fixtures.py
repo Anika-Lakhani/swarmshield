@@ -25,6 +25,14 @@ FIXTURES: dict[str, str] = {
     "pentest_victim_password": "victim-demo-pass",
     "pentest_throttle": "throttle@swarmshield.test",
     "pentest_reset_victim": "reset-victim@swarmshield.test",
+    "pentest_tenant_a": "member@alpha.pentest.test",
+    "pentest_tenant_a_password": "alpha-pentest-pass",
+    "pentest_tenant_b": "member@bravo.pentest.test",
+    "pentest_tenant_b_password": "bravo-pentest-pass",
+    # Callback targets for the SSRF check. The demo app resolves these on a simulated
+    # network; the scanner itself never contacts them.
+    "allowed_webhook_url": "https://hooks.partner.test/swarmshield",
+    "internal_metadata_url": "http://169.254.169.254/latest/meta-data/",
 }
 
 PREFIX = "fixture:"

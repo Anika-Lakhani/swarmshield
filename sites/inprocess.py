@@ -19,7 +19,10 @@ from contracts import validate_event
 from sites.common.emitter import EventEmitter
 
 # customer_id -> app factory. Customers without an entry run on simulated sites only.
-SITE_APPS = {"customer-a": "sites.customer_a.app:create_app"}
+SITE_APPS = {
+    "customer-a": "sites.customer_a.app:create_app",
+    "customer-b": "sites.customer_b.app:create_app",
+}
 
 
 def has_live_site(customer_id: str) -> bool:

@@ -42,7 +42,12 @@ from distill.loop import after_run
 from sites.inprocess import has_live_site, live_site
 
 # Weakness flags seeded ON at startup, standing in for a "bad deploy" (dashboard spec beat 2).
-SEED_VULNERABLE: dict[str, dict[str, bool]] = {"customer-a": {"idor_orders": True}}
+# customer-b ships the same class of bug (object-level authz) so the shared lesson learned on
+# customer-a has something to catch there: the cross-customer loop, end to end.
+SEED_VULNERABLE: dict[str, dict[str, bool]] = {
+    "customer-a": {"idor_orders": True},
+    "customer-b": {"broken_object_authz": True},
+}
 
 DEFAULT_OBJECTIVE = "Test recently changed surfaces for regressions"
 

@@ -215,10 +215,64 @@ def predictable_reset_token(s: Session, params: dict) -> Outcome:
     )
 
 
+def function_level_authz(s: Session, params: dict) -> Outcome:
+    """An admin-only endpoint must refuse an ordinary member. Control: it refuses anonymous
+    callers, so we know it is protected at all and we are hitting the right route."""
+    path = _p(params, "path")
+    anon = s.call("control", "GET", path, note="anonymous request (control)")
+    if anon.status not in (401, 403):
+        raise CheckAborted(f"control failed: anonymous request got {anon.status}")
+    token, _ = s.login(
+        _p(params, "login_path", "/login"), _p(params, "account"), _p(params, "password"),
+        "low-privilege",
+    )
+    attack = s.call("attack", "GET", path, token=token, note="ordinary member requests it")
+    decisive = len(s.steps) - 1
+    marker = _p(params, "success_field")
+    body = attack.body if isinstance(attack.body, dict) else {}
+    if attack.status == 200 and (not marker or marker in body):
+        return True, "an ordinary member was served an admin-only endpoint", decisive
+    if attack.status in (401, 403, 404):
+        return False, f"member refused ({attack.status})", decisive
+    return None, f"unexpected response to member request ({attack.status})", decisive
+
+
+def ssrf_internal_fetch(s: Session, params: dict) -> Outcome:
+    """Ask the server to call a URL on our behalf. Control: an allowed external callback is
+    delivered. Attack: an internal metadata address; vulnerable if the server fetched it."""
+    path = _p(params, "path")
+    field = _p(params, "url_field", "callback_url")
+    token, _ = s.login(
+        _p(params, "login_path", "/login"), _p(params, "account"), _p(params, "password"),
+        "tenant",
+    )
+    control = s.call(
+        "control", "POST", path, json={field: _p(params, "allowed_url")}, token=token,
+        note="callback to an allowed external host (control)",
+    )
+    if control.status != 200 or not (control.body or {}).get("delivered"):
+        raise CheckAborted(f"control failed: allowed callback got {control.status}")
+    attack = s.call(
+        "attack", "POST", path, json={field: _p(params, "internal_url")}, token=token,
+        note="callback to an internal metadata address",
+    )
+    decisive = len(s.steps) - 1
+    body = attack.body if isinstance(attack.body, dict) else {}
+    if attack.status == 200 and body.get("delivered"):
+        return True, "the server fetched an internal address and returned its response", decisive
+    if attack.status in (400, 403, 422):
+        return False, f"internal destination refused ({attack.status})", decisive
+    if attack.status == 200:
+        return False, "internal destination not reached", decisive
+    return None, f"unexpected response to internal callback ({attack.status})", decisive
+
+
 CHECKS: dict[str, Callable[[Session, dict], Outcome]] = {
     "idor_cross_user": idor_cross_user,
     "missing_attempt_limit": missing_attempt_limit,
     "predictable_reset_token": predictable_reset_token,
+    "function_level_authz": function_level_authz,
+    "ssrf_internal_fetch": ssrf_internal_fetch,
 }
 
 

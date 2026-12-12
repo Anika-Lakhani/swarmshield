@@ -65,7 +65,7 @@
   </div>
 
   <div class="section-title">Customer memory
-    <span class="note muted">— <code>customer-a.md</code>, written live from the event stream</span></div>
+    <span class="note muted">— <code id="mdname">customer.md</code>, written live from the event stream</span></div>
   <div class="mdcard md" id="memory"></div>
 
   <div class="section-title">Shared intelligence
@@ -80,6 +80,7 @@
 import { el, api, post, renderMarkdown } from "/static/common.js";
 const id = location.pathname.split("/").pop(), base = `/api/customer/${id}`;
 const $ = x => document.getElementById(x);
+$("mdname").textContent = `${id}.md`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 $("title").textContent = id;
 document.title = `${id} · SwarmShield`;
@@ -93,6 +94,12 @@ const FRIENDLY = {
     why: "Verification codes can be brute-forced because guesses aren't limited." },
   "SCN-RESET-001": { name: "Password reset accepts a guessable token",
     why: "The reset flow accepts weak tokens, letting an attacker take over an account." },
+  "SCN-BOLA-001": { name: "One company can read another company's billing account",
+    why: "The account API checks that you're logged in, but not that the account belongs to your organization." },
+  "SCN-AUTHZ-001": { name: "Any member can open the admin user list",
+    why: "The admin endpoint checks for a session but never checks the admin role." },
+  "SCN-SSRF-001": { name: "Webhook tester can be pointed at internal servers",
+    why: "The server calls whatever URL it's given, including the cloud metadata address, and returns the response." },
 };
 
 let busy = false;

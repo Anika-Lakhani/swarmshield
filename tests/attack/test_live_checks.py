@@ -28,9 +28,9 @@ def keewano():
     return FakeKeewano()
 
 
-def make_live(keewano, tmp_path, **flags):
-    site = live_site("customer-a", keewano, fallback_dir=tmp_path)
-    site.customer_id = "customer-a"
+def make_live(keewano, tmp_path, customer_id="customer-a", **flags):
+    site = live_site(customer_id, keewano, fallback_dir=tmp_path)
+    site.customer_id = customer_id
     if flags:
         site.set_flags(flags)
     return site
@@ -55,6 +55,40 @@ def test_every_flag_combination_is_judged_from_behaviour(catalog, keewano, tmp_p
     }
     for sid, vulnerable in expect.items():
         assert verdicts[sid] == ("confirmed" if vulnerable else "not_reproduced"), (sid, report)
+
+
+B_FLAGS = {
+    "SCN-BOLA-001": "broken_object_authz",
+    "SCN-AUTHZ-001": "role_escalation",
+    "SCN-SSRF-001": "ssrf_callback",
+}
+
+
+@pytest.mark.parametrize("combo", list(itertools.product([False, True], repeat=3)))
+def test_customer_b_every_flag_combination(catalog, keewano, tmp_path, combo):
+    flags = dict(zip(B_FLAGS.values(), combo, strict=True))
+    site = make_live(keewano, tmp_path, "customer-b", **flags)
+    report = run_live(site, keewano, catalog)
+    assert report.stop_reason == "completed", report.warnings
+    verdicts = {o.scenario_id: o.verdict.value for o in report.outcomes}
+    for sid, flag in B_FLAGS.items():
+        assert verdicts[sid] == ("confirmed" if flags[flag] else "not_reproduced"), (sid, report)
+
+
+def test_customer_b_lying_meta_does_not_change_verdicts(catalog, keewano, tmp_path):
+    site = make_live(keewano, tmp_path, "customer-b", ssrf_callback=True)
+    real_meta = site.meta
+    def lying_meta():
+        m = real_meta()
+        return {**m, "flags": {k: not v for k, v in m["flags"].items()}}
+
+    site.meta = lying_meta
+    verdicts = {o.scenario_id: o.verdict.value for o in run_live(site, keewano, catalog).outcomes}
+    assert verdicts == {
+        "SCN-BOLA-001": "not_reproduced",
+        "SCN-AUTHZ-001": "not_reproduced",
+        "SCN-SSRF-001": "confirmed",
+    }
 
 
 def test_lying_meta_does_not_change_verdicts(catalog, keewano, tmp_path):
