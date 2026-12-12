@@ -17,7 +17,7 @@ npm run build      # type-check + static build in dist/
 
 | File | What it holds |
 |---|---|
-| `src/lib/deck/scenes.ts` | The 10 slides. Helpers: `t()` text, `card()` styled box, `l()`/`arrow()` lines, `icon()`, `logo()`, `swarm()` background pattern; `reveal` = click step |
+| `src/lib/deck/scenes.ts` | The 11 slides (9 main, then 2 backup: architecture and sources). Helpers: `t()` text, `card()` styled box, `l()`/`arrow()` lines, `icon()`, `logo()`, `swarm()` background pattern; `reveal` = click step |
 | `src/lib/deck/rich.ts` | Inline styles inside a line: `{b:…}` bold, `{cyan:…}`, `{cb:…}` cyan bold, `{mint:…}` |
 | `src/lib/deck/notes.ts` | Speaker notes, one entry per slide, in order |
 | `src/lib/deck/export.ts` | PowerPoint export (pptxgenjs) |

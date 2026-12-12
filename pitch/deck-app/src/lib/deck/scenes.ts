@@ -19,7 +19,9 @@ export type Variant =
   | "dashed" // future / not built yet
   | "pill" // dashed rounded label
   | "ring" // market circles: middle ring
-  | "core"; // market circles: solid centre
+  | "core" // market circles: solid centre
+  | "chip" // small pipeline step
+  | "chip-mint"; // small pipeline step, highlighted
 
 export type Background = "corner" | "hook" | "gap" | "center";
 
@@ -449,6 +451,83 @@ add("close", "Close", "center", [
     "body",
     { align: "center" },
   ),
+]);
+
+const components: [string, string, string][] = [
+  [
+    "Demo customer sites",
+    "3 real apps (shop, SaaS, CMS) with 9 weaknesses, invented data only",
+    "sites/",
+  ],
+  [
+    "Keewano event store",
+    "Per-customer tables, schema-validated ingest, write-once evidence, sliced reads",
+    "keewano/",
+  ],
+  [
+    "Security memory",
+    "customer-X.md per tenant, plus privacy-gated shared-intelligence.md",
+    "memory/",
+  ],
+];
+const harness: [string, number, Variant][] = [
+  ["Planner (Gemini)", 290, "chip"],
+  ["Behaviour checks", 290, "chip"],
+  ["Verifier", 170, "chip-mint"],
+  ["Approval gate", 250, "chip"],
+  ["Patch + re-attack", 300, "chip"],
+];
+// Arrows between the harness and the components above it.
+const flows: [number, string, Tone, "up" | "down", "left" | "right"][] = [
+  [368, "marked probes", "cyan", "up", "right"],
+  [900, "event history", "cyan", "down", "left"],
+  [1020, "verdicts", "mint", "up", "right"],
+  [1552, "context", "cyan", "down", "right"],
+];
+add("architecture", "Appendix — Architecture", "corner", [
+  ...header("ARCHITECTURE", "One loop, four components."),
+  ...components.flatMap(([name, desc, dir], i) => {
+    const x = 128 + i * 592;
+    return [
+      card(x, 300, 480, 240),
+      t(name, x + 24, 324, 432, 40, 32, "ink", "display", { bold: true }),
+      t(desc, x + 24, 372, 432, 100, 24, "muted"),
+      t(`${dir} · {mint:built}`, x + 24, 484, 432, 32, 24, "muted", "mono"),
+    ];
+  }),
+  arrow(612, 420, 100),
+  t("events", 612, 372, 104, 32, 24, "muted", "mono", { align: "center" }),
+  arrow(1204, 420, 100),
+  t("slices", 1204, 372, 104, 32, 24, "muted", "mono", { align: "center" }),
+  ...flows.flatMap(([x, text, tone, dir, side]) => [
+    dir === "up"
+      ? l(x, 636, 0, -88, tone, true, { width: 3 })
+      : l(x, 548, 0, 88, tone, true, { width: 3 }),
+    t(text, side === "right" ? x + 16 : x - 260, 572, 244, 32, 24, "muted", "mono", {
+      align: side === "right" ? "left" : "right",
+    }),
+  ]),
+  card(128, 640, 1664, 252, "cyan"),
+  t("Attack harness", 160, 664, 400, 40, 32, "ink", "display", { bold: true }),
+  t("attack/ · {mint:built}", 432, 670, 400, 32, 24, "muted", "mono"),
+  ...harness.flatMap(([name, w, variant], i) => {
+    const x = 160 + harness.slice(0, i).reduce((sum, [, cw]) => sum + cw + 64, 0);
+    return [
+      card(x, 720, w, 52, variant),
+      t(name, x, 729, w, 32, 24, "ink", "mono", { align: "center" }),
+      ...(i < harness.length - 1 ? [arrow(x + w + 16, 746, 32)] : []),
+    ];
+  }),
+  t(
+    "Budgets and allowlists enforced in code · every run stamped with code + knowledge version · replay from evidence",
+    160,
+    808,
+    1600,
+    32,
+    24,
+    "muted",
+  ),
+  foot("All four components are built and run in our repo today."),
 ]);
 
 add("sources", "Appendix — Sources", "corner", [

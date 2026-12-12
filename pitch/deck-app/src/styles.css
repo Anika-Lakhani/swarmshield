@@ -1124,3 +1124,13 @@
   border: 0;
   box-shadow: 0 0 64px rgba(34, 211, 238, 0.6);
 }
+.variant-chip {
+  background: #0b0f17;
+  border: 1px solid #232b3b;
+  border-radius: 12px;
+}
+.variant-chip-mint {
+  background: #0f2a24;
+  border: 1px solid #34d399;
+  border-radius: 12px;
+}

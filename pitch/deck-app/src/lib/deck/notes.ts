@@ -18,6 +18,8 @@ export const speakerNotes = [
   "Our customer is a Series A to C B2B SaaS company at its first enterprise deal — starting with fintech and healthtech. The buyer is that first security hire, or the CTO before one exists. Pentesting and attack simulation together are about a three-billion-dollar market today, heading toward eight billion by 2030. Our serviceable market is roughly fifteen thousand US SaaS companies at about thirty thousand a year — around 450 million. And the timing is right: AI made shipping ten times faster, and security didn't keep up.",
   // close
   "Attackers move in hours. With SwarmShield, so do defenders. A security team of one gets a swarm. Thank you.",
+  // architecture (appendix)
+  "Four components, one loop. Three real demo apps — a shop, a SaaS dashboard and a content site — each with real vulnerable code over invented data, emit security events. Everything lands in Keewano, our per-customer event store: every event is validated against a frozen contract, evidence is write-once so findings stay reproducible, and reads are tenant-scoped slices, so no query can cross customers. Keewano feeds the security memory: a page per customer, plus a privacy-gated shared-intelligence page. The attack harness reads that memory and the event history; Gemini picks scenarios from the catalog, behaviour checks run them against the app with the scanner's own test accounts, a deterministic verifier judges what happened, and confirmed findings wait at a human approval gate. Fixes are drafted as code patches, deployed after approval and re-attacked. Verdicts and evidence go straight back into Keewano, and the loop starts again. All four components are built today.",
   // sources (appendix)
   "",
 ];

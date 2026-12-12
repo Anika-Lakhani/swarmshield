@@ -35,6 +35,8 @@ const variants: Record<Variant, Look> = {
   pill: { line: "232B3B", width: 2, dash: true, radius: 0.24 },
   ring: { fill: "10303A", line: "22D3EE", width: 2 },
   core: { fill: "22D3EE" },
+  chip: { fill: "0B0F17", line: "232B3B", width: 1, radius: 0.12 },
+  "chip-mint": { fill: "0F2A24", line: "34D399", width: 1, radius: 0.12 },
 };
 const runColor: Record<RunStyle, Tone> = { b: "ink", cyan: "cyan", cb: "cyan", mint: "mint" };
 const fontFace = (e: Element) =>

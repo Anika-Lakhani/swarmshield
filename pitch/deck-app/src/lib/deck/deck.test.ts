@@ -16,6 +16,7 @@ describe("deck", () => {
       "roadmap",
       "market",
       "close",
+      "architecture",
       "sources",
     ]);
     for (const scene of deck.slice(0, 9)) expect(scene.notes.length).toBeGreaterThan(40);

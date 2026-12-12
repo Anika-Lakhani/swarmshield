@@ -350,7 +350,9 @@ export function DeckStudio() {
               {sidebar ? <PanelLeftClose /> : <PanelLeftOpen />}
             </Button>
             <span>{overview ? "Slide overview" : scene.title}</span>
-            {scene.id === "sources" && <span className="backup-label">BACKUP</span>}
+            {["architecture", "sources"].includes(scene.id) && (
+              <span className="backup-label">BACKUP</span>
+            )}
           </div>
           <Button
             variant="ghost"
