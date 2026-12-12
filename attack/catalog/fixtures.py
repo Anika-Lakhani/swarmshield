@@ -33,6 +33,8 @@ FIXTURES: dict[str, str] = {
     # network; the scanner itself never contacts them.
     "allowed_webhook_url": "https://hooks.partner.test/swarmshield",
     "internal_metadata_url": "http://169.254.169.254/latest/meta-data/",
+    "pentest_editor": "editor@cms.pentest.test",
+    "pentest_editor_password": "cms-pentest-pass",
 }
 
 PREFIX = "fixture:"

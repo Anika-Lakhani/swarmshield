@@ -91,6 +91,41 @@ def test_customer_b_lying_meta_does_not_change_verdicts(catalog, keewano, tmp_pa
     }
 
 
+C_FLAGS = {
+    "SCN-INJ-001": "unsafe_input_handling",
+    "SCN-XSS-001": "missing_output_encoding",
+    "SCN-UPLOAD-001": "insecure_upload_path",
+}
+
+
+@pytest.mark.parametrize("combo", list(itertools.product([False, True], repeat=3)))
+def test_customer_c_every_flag_combination(catalog, keewano, tmp_path, combo):
+    flags = dict(zip(C_FLAGS.values(), combo, strict=True))
+    site = make_live(keewano, tmp_path, "customer-c", **flags)
+    report = run_live(site, keewano, catalog)
+    assert report.stop_reason == "completed", report.warnings
+    verdicts = {o.scenario_id: o.verdict.value for o in report.outcomes}
+    for sid, flag in C_FLAGS.items():
+        assert verdicts[sid] == ("confirmed" if flags[flag] else "not_reproduced"), (sid, report)
+
+
+def test_customer_c_lying_meta_does_not_change_verdicts(catalog, keewano, tmp_path):
+    site = make_live(keewano, tmp_path, "customer-c", missing_output_encoding=True)
+    real_meta = site.meta
+
+    def lying_meta():
+        m = real_meta()
+        return {**m, "flags": {k: not v for k, v in m["flags"].items()}}
+
+    site.meta = lying_meta
+    verdicts = {o.scenario_id: o.verdict.value for o in run_live(site, keewano, catalog).outcomes}
+    assert verdicts == {
+        "SCN-INJ-001": "not_reproduced",
+        "SCN-XSS-001": "confirmed",
+        "SCN-UPLOAD-001": "not_reproduced",
+    }
+
+
 def test_lying_meta_does_not_change_verdicts(catalog, keewano, tmp_path):
     site = make_live(keewano, tmp_path, idor_orders=True)
     real_meta = site.meta

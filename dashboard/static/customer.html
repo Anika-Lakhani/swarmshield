@@ -108,6 +108,12 @@ const FRIENDLY = {
     why: "The admin endpoint checks for a session but never checks the admin role." },
   "SCN-SSRF-001": { name: "Webhook tester can be pointed at internal servers",
     why: "The server calls whatever URL it's given, including the cloud metadata address, and returns the response." },
+  "SCN-INJ-001": { name: "Search box can run database commands",
+    why: "The search term is pasted straight into the SQL query, so crafted input changes the query and exposes unpublished drafts." },
+  "SCN-XSS-001": { name: "Comment preview shows raw HTML from users",
+    why: "Comment text goes into the page without encoding, so a visitor's markup (or script) becomes part of the page." },
+  "SCN-UPLOAD-001": { name: "Upload filename can write files anywhere",
+    why: "The uploaded file's name decides where it's saved, so '../' lets an uploader drop files into the public site." },
 };
 
 let busy = false;

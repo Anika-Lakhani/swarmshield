@@ -254,6 +254,9 @@ class Patcher(Protocol):
     def propose(self, request: PatchRequest) -> tuple[PatchProposal | None, str | None]: ...
 
 
+_SQL_HEAD = '"SELECT id, title FROM articles WHERE status = \'published\' "\n'
+_SQL_HEAD_16 = " " * 16 + _SQL_HEAD
+
 # Hand-written reference fixes: the minimal edit a reviewer would expect for each weakness.
 # Used offline, and as the fallback when a model's patch fails validation.
 REFERENCE_FIXES: dict[str, PatchProposal] = {
@@ -349,6 +352,65 @@ REFERENCE_FIXES: dict[str, PatchProposal] = {
                     "            )\n"
                     '            raise HTTPException(400, f"callback_url refused: {why}")\n'
                 ),
+            )
+        ],
+    ),
+    "unsafe_input_handling": PatchProposal(
+        rationale="Bind the search term as a query parameter; never paste input into SQL.",
+        edits=[
+            Edit(
+                old=(
+                    '        if flags.get("unsafe_input_handling", False):\n'
+                    "            # VULNERABLE BUILD: the search term is pasted into the SQL text.\n"
+                    "            sql = (\n"
+                    + _SQL_HEAD_16
+                    + "                f\"AND title LIKE '%{q}%' ORDER BY id\"\n"
+                    "            )\n"
+                    "            params: tuple = ()\n"
+                    "        else:\n"
+                    "            sql = (\n"
+                    + _SQL_HEAD_16
+                    + '                "AND title LIKE ? ORDER BY id"\n'
+                    "            )\n"
+                    '            params = (f"%{q}%",)\n'
+                ),
+                new=(
+                    "        sql = (\n"
+                    + " " * 12
+                    + _SQL_HEAD
+                    + '            "AND title LIKE ? ORDER BY id"\n'
+                    "        )\n"
+                    '        params = (f"%{q}%",)\n'
+                ),
+            )
+        ],
+    ),
+    "missing_output_encoding": PatchProposal(
+        rationale="Always HTML-encode user text before it goes into the page.",
+        edits=[
+            Edit(
+                old=(
+                    '        if flags.get("missing_output_encoding", False):\n'
+                    "            body = text  # VULNERABLE BUILD: user markup goes into the page "
+                    "as-is\n"
+                    "        else:\n"
+                    "            body = html.escape(text)\n"
+                ),
+                new="        body = html.escape(text)\n",
+            )
+        ],
+    ),
+    "insecure_upload_path": PatchProposal(
+        rationale="Store uploads under server-chosen names; ignore client path components.",
+        edits=[
+            Edit(
+                old=(
+                    '        if flags.get("insecure_upload_path", False):\n'
+                    "            # VULNERABLE BUILD: the client's filename is joined onto the "
+                    "upload root.\n"
+                    "            return posixpath.normpath(posixpath.join(UPLOAD_ROOT, filename))\n"
+                ),
+                new="",
             )
         ],
     ),

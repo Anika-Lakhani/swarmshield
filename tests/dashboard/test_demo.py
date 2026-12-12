@@ -102,10 +102,11 @@ def flags_of(w, cid):
     return w.sites[cid].meta()["flags"]
 
 
-def test_customers_a_and_b_run_real_apps_c_is_simulated(tmp_path):
+def test_every_customer_runs_a_real_app_unless_asked_not_to(tmp_path):
     w = world(tmp_path)
-    assert w.sites["customer-a"].live is True and w.sites["customer-b"].live is True
-    assert not getattr(w.sites["customer-c"], "live", False)
+    assert all(w.sites[c].live is True for c in ("customer-a", "customer-b", "customer-c"))
+    simulated = world(tmp_path, live_sites=False)
+    assert not any(getattr(site, "live", False) for site in simulated.sites.values())
     job = w.run_sync("customer-a", RunOptions(offline=True))
     notes = {o.scenario_id: o.notes for o in job.report.outcomes}
     assert notes["SCN-IDOR-001"].startswith("observed: a second account read object")
@@ -193,7 +194,7 @@ def test_proposal_ids_are_single_use_and_scoped(tmp_path):
 
 
 def test_simulated_customer_still_uses_flag_fix(tmp_path):
-    w = world(tmp_path)
+    w = world(tmp_path, live_sites=False)
     w.set_flags("customer-c", {"unsafe_input_handling": True})
     assert not w.patchable("customer-c")
     result = w.fix("customer-c", "SCN-INJ-001")
@@ -272,7 +273,7 @@ def test_http_run_and_gates(tmp_path):
     again = c.post("/api/customer/customer-a/fix/propose", json={"scenario_id": "SCN-IDOR-001"})
     assert again.status_code == 422
     assert c.get("/api/customer/customer-a/patchable").json() == {"patchable": True}
-    assert c.get("/api/customer/customer-c/patchable").json() == {"patchable": False}
+    assert c.get("/api/customer/customer-c/patchable").json() == {"patchable": True}
     bad = c.post("/api/customer/customer-a/fix", json={"scenario_id": "SCN-NOPE"})
     assert bad.status_code == 400
     assert c.get("/api/customer/customer-a/generated").json() == {"generated": []}

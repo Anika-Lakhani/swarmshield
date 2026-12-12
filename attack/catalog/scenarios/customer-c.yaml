@@ -13,6 +13,12 @@
   expected_signal:
     status: 500
     body_contains: ["query_error"]
+  check:
+    kind: sql_injection_boolean
+    max_requests: 4
+    params:
+      path: /search
+      param: q
   severity: high
 
 - id: SCN-XSS-001
@@ -30,6 +36,12 @@
   expected_signal:
     status: 200
     body_contains: ["<swarm-marker>"]
+  check:
+    kind: reflected_markup
+    max_requests: 3
+    params:
+      path: /comments/preview
+      field: text
   severity: medium
 
 - id: SCN-UPLOAD-001
@@ -47,4 +59,11 @@
   expected_signal:
     status: 201
     body_contains: ["stored_at", "../"]
+  check:
+    kind: upload_path_traversal
+    max_requests: 5
+    params:
+      path: /uploads
+      account: "fixture:pentest_editor"
+      password: "fixture:pentest_editor_password"
   severity: high

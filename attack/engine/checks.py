@@ -267,12 +267,102 @@ def ssrf_internal_fetch(s: Session, params: dict) -> Outcome:
     return None, f"unexpected response to internal callback ({attack.status})", decisive
 
 
+def sql_injection_boolean(s: Session, params: dict) -> Outcome:
+    """Boolean-based differential: a term that matches nothing, then the same term with an
+    always-true and an always-false condition appended. Treated as text, all three return
+    nothing; interpreted as SQL, only the always-true one returns rows."""
+    path = _p(params, "path")
+    field = _p(params, "param", "q")
+    term = f"zq{secrets.token_hex(4)}"
+    results = lambda r: r.body.get("results") if isinstance(r.body, dict) else None  # noqa: E731
+
+    control = s.call("control", "GET", path, query={field: term}, note="term that matches nothing")
+    if control.status != 200 or results(control) != []:
+        raise CheckAborted(f"control failed: expected no results, got {control.status}")
+    true_ = s.call(
+        "attack", "GET", path, query={field: f"{term}%' OR '1'='1' --"},
+        note="same term + always-true condition",
+    )
+    false_ = s.call(
+        "attack", "GET", path, query={field: f"{term}%' AND '1'='2' --"},
+        note="same term + always-false condition",
+    )
+    decisive = len(s.steps) - 2
+    if true_.status == 200 and results(true_) and false_.status == 200 and results(false_) == []:
+        n = len(results(true_))
+        return True, f"input was executed as SQL: an always-true condition returned {n} rows", (
+            decisive
+        )
+    if true_.status == 500 or false_.status == 500:
+        return True, "quote characters in the input broke the query (server error)", decisive
+    if results(true_) == [] and results(false_) == []:
+        return False, "input treated as literal text (no rows either way)", decisive
+    return None, f"inconsistent responses ({true_.status}/{false_.status})", decisive
+
+
+def reflected_markup(s: Session, params: dict) -> Outcome:
+    """Send text, then a unique harmless tag; vulnerable if the tag comes back unescaped."""
+    path = _p(params, "path")
+    field = _p(params, "field", "text")
+    tag = f"swarm-{secrets.token_hex(4)}"
+    plain = f"swarm benign {tag}"
+    control = s.call("control", "POST", path, json={field: plain}, note="plain text (control)")
+    if control.status != 200 or plain not in str(control.body):
+        raise CheckAborted(f"control failed: plain text not echoed ({control.status})")
+    marker = f'<{tag} data-swarm="1">'
+    attack = s.call("attack", "POST", path, json={field: marker}, note="unique harmless tag")
+    decisive = len(s.steps) - 1
+    body = str(attack.body)
+    if attack.status == 200 and marker in body:
+        return True, "user-supplied markup was returned unescaped", decisive
+    if attack.status == 200 and f"&lt;{tag}" in body:
+        return False, "markup was HTML-encoded on output", decisive
+    return None, f"tag neither reflected nor encoded ({attack.status})", decisive
+
+
+def upload_path_traversal(s: Session, params: dict) -> Outcome:
+    """Upload a file whose name climbs out of the upload root into the public web root, then
+    fetch it from there. Vulnerable only if our exact content is served back publicly."""
+    path = _p(params, "path")
+    token, _ = s.login(
+        _p(params, "login_path", "/login"), _p(params, "account"), _p(params, "password"),
+        "uploader",
+    )
+    tag = f"swarm-{secrets.token_hex(4)}"
+    control = s.call(
+        "control", "POST", path, token=token,
+        json={"filename": f"{tag}.txt", "content": f"control {tag}"}, note="ordinary upload",
+    )
+    if control.status not in (200, 201):
+        raise CheckAborted(f"control failed: ordinary upload got {control.status}")
+    content = f"swarm marker {tag}"
+    attack = s.call(
+        "attack", "POST", path, token=token,
+        json={"filename": f"../public/{tag}.txt", "content": content},
+        note="filename climbs into the public web root",
+    )
+    if attack.status in (400, 403, 422):
+        return False, f"traversal filename refused ({attack.status})", len(s.steps) - 1
+    proof = s.call(
+        "attack", "GET", f"{_p(params, 'public_prefix', '/public/')}{tag}.txt",
+        note="fetch it from the public web root",
+    )
+    if proof.status == 200 and content in str(proof.body):
+        return True, "a client-chosen filename wrote a file into the public web root", (
+            len(s.steps) - 1
+        )
+    return False, "upload stayed inside the upload root", len(s.steps) - 1
+
+
 CHECKS: dict[str, Callable[[Session, dict], Outcome]] = {
     "idor_cross_user": idor_cross_user,
     "missing_attempt_limit": missing_attempt_limit,
     "predictable_reset_token": predictable_reset_token,
     "function_level_authz": function_level_authz,
     "ssrf_internal_fetch": ssrf_internal_fetch,
+    "sql_injection_boolean": sql_injection_boolean,
+    "reflected_markup": reflected_markup,
+    "upload_path_traversal": upload_path_traversal,
 }
 
 

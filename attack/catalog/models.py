@@ -45,6 +45,9 @@ CheckKind = Literal[
     "predictable_reset_token",
     "function_level_authz",
     "ssrf_internal_fetch",
+    "sql_injection_boolean",
+    "reflected_markup",
+    "upload_path_traversal",
 ]
 
 

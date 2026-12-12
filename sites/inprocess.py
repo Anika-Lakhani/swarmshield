@@ -22,10 +22,11 @@ from attack.clients.site import SiteClient
 from contracts import validate_event
 from sites.common.emitter import EventEmitter
 
-# customer_id -> app factory. Customers without an entry run on simulated sites only.
+# customer_id -> app factory. A customer without an entry runs on a simulated FakeSite.
 SITE_APPS = {
     "customer-a": "sites.customer_a.app:create_app",
     "customer-b": "sites.customer_b.app:create_app",
+    "customer-c": "sites.customer_c.app:create_app",
 }
 
 

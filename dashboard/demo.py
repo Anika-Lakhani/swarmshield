@@ -57,6 +57,7 @@ from sites.inprocess import has_live_site, live_site, redeploy
 SEED_VULNERABLE: dict[str, dict[str, bool]] = {
     "customer-a": {"idor_orders": True},
     "customer-b": {"broken_object_authz": True},
+    "customer-c": {"unsafe_input_handling": True},
 }
 
 DEFAULT_OBJECTIVE = "Test recently changed surfaces for regressions"

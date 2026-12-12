@@ -9,14 +9,14 @@
 
 **A security team of one gets a swarm.**
 
-Continuous, simulated pentesting for every release: an AI plans what to test, safe probes run
+Continuous pentesting for every release: an AI plans what to test, behaviour checks prove
 it, a deterministic verifier decides what's real, and every lesson makes every customer safer.
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 ![uv](https://img.shields.io/badge/managed%20with-uv-DE5FE9)
 ![FastAPI](https://img.shields.io/badge/FastAPI-dashboard-009688?logo=fastapi&logoColor=white)
 ![Gemini](https://img.shields.io/badge/planner-Gemini-4285F4?logo=googlegemini&logoColor=white)
-![Simulated only](https://img.shields.io/badge/exploitation-simulated%20only-2EA44F)
+![Local targets only](https://img.shields.io/badge/targets-local%20demo%20apps%20only-2EA44F)
 
 Built at **SpeedHacks** · SF Tech Week · October 11, 2026
 
@@ -71,7 +71,7 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync                      # create .venv and install everything
-uv run pytest                # 520+ tests
+uv run pytest                # 540+ tests
 ```
 
 **Run the full demo** (nothing else needs to be running; sites and store are in-process fakes):
@@ -151,9 +151,10 @@ reproduction (one report = low; two customers = high).
 |---|---|
 | **customer-a** (e-commerce) | A real FastAPI app. Each flag switches a route between its patched code and a genuinely vulnerable version: a missing ownership check (`/orders/{id}`), no attempt limiter (`/login`, `/login/verify-otp`), sequential reset tokens. |
 | **customer-b** (multi-tenant SaaS) | A real FastAPI app with two tenant orgs: a missing tenant check (`/api/accounts/{id}`, BOLA), an admin list that checks login but not role (`/admin/users`), and a webhook tester that skips its outbound-URL check (SSRF). Outbound calls go through a simulated network, so the SSRF can only reach fake internal hosts and the app never opens a real socket. |
-| **customer-c** (CMS) | Still simulated: a `FakeSite` answers marked probes with canned responses, and the verifier cross-checks the response with the site's flag. |
+| **customer-c** (CMS) | A real FastAPI app: search that pastes input into SQL (on a private, read-only, in-memory SQLite database), comment previews without HTML encoding, and uploads whose filename picks the storage path (on an in-memory virtual filesystem, never the real disk). |
+| **Simulated sites** | `FakeSite` still exists for tests and for `DemoWorld(live_sites=False)`: it answers marked probes with canned responses, and the verifier cross-checks them with the site's flag. |
 | **Fix** (real apps) | A real code patch. Gemini (or a hand-written reference fix offline) drafts edits to the vulnerable function; code validates them; you review the diff and approve; the app is redeployed from the patched source and re-attacked **with the vulnerable flag still on**. |
-| **Fix** (customer-c) | Simulated: switches the endpoint's flag off and re-attacks. |
+| **Fix** (simulated sites) | Switches the endpoint's flag off and re-attacks. |
 | **Planner** | Gemini when `GEMINI_API_KEY` is set; otherwise a deterministic planner. |
 
 Behaviour checks find the real apps' weaknesses with no access to the flags. The flag registry
@@ -207,7 +208,7 @@ independent reproductions raise the lesson's confidence to high.
 | Memory layer: analysis agent, shared updater, privacy gates | ✅ Built and tested |
 | customer-a demo app with real vulnerable builds | ✅ Built and tested |
 | customer-b demo app (BOLA, role check, SSRF) with real vulnerable builds | ✅ Built and tested |
-| customer-c real app | 🚧 Simulated for now |
+| customer-c demo app (SQL injection, output encoding, upload traversal) with real vulnerable builds | ✅ Built and tested |
 | Code-patch fixes: draft, validate, review, deploy, re-attack, roll back | ✅ Built and tested |
 | Real Keewano sink | 🚧 Stub |
 

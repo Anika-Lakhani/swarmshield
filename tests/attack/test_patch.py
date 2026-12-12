@@ -26,6 +26,8 @@ from tests.attack.conftest import make_config
 
 APP_A = "sites/customer_a/app.py"
 APP_B = "sites/customer_b/app.py"
+APP_C = "sites/customer_c/app.py"
+CUSTOMER = {APP_A: "customer-a", APP_B: "customer-b", APP_C: "customer-c"}
 FLAG_FILE = {
     "idor_orders": APP_A,
     "login_rate_limit_off": APP_A,
@@ -33,6 +35,9 @@ FLAG_FILE = {
     "broken_object_authz": APP_B,
     "role_escalation": APP_B,
     "ssrf_callback": APP_B,
+    "unsafe_input_handling": APP_C,
+    "missing_output_encoding": APP_C,
+    "insecure_upload_path": APP_C,
 }
 FLAG_SCENARIOS = {
     "idor_orders": ["SCN-IDOR-001"],
@@ -41,6 +46,9 @@ FLAG_SCENARIOS = {
     "broken_object_authz": ["SCN-BOLA-001"],
     "role_escalation": ["SCN-AUTHZ-001"],
     "ssrf_callback": ["SCN-SSRF-001"],
+    "unsafe_input_handling": ["SCN-INJ-001"],
+    "missing_output_encoding": ["SCN-XSS-001"],
+    "insecure_upload_path": ["SCN-UPLOAD-001"],
 }
 
 
@@ -51,7 +59,7 @@ def src(path):
 def request_for(flag):
     path = FLAG_FILE[flag]
     return PatchRequest(
-        customer_id="customer-a" if path == APP_A else "customer-b",
+        customer_id=CUSTOMER[path],
         scenario_id=FLAG_SCENARIOS[flag][0],
         title="t",
         invariant="i",
@@ -71,6 +79,9 @@ def test_locates_the_function_holding_each_vulnerable_branch():
         "broken_object_authz": ["get_account"],
         "role_escalation": ["admin_users"],
         "ssrf_callback": ["webhook_test"],
+        "unsafe_input_handling": ["run_search"],
+        "missing_output_encoding": ["render_comment"],
+        "insecure_upload_path": ["storage_path"],
     }
 
 
@@ -84,7 +95,7 @@ def test_reference_fix_validates_and_removes_the_flag_branch(flag):
 
 @pytest.mark.parametrize("flag", sorted(FLAG_FILE))
 def test_reference_fix_holds_with_every_flag_on_and_breaks_nothing(flag, catalog, tmp_path):
-    customer = "customer-a" if FLAG_FILE[flag] == APP_A else "customer-b"
+    customer = CUSTOMER[FLAG_FILE[flag]]
     keewano = FakeKeewano()
     site = live_site(customer, keewano, fallback_dir=tmp_path)
     all_on = {f: True for f, p in FLAG_FILE.items() if p == FLAG_FILE[flag]}
@@ -100,14 +111,15 @@ def test_reference_fix_holds_with_every_flag_on_and_breaks_nothing(flag, catalog
         assert verdict == ("not_reproduced" if fixed_here else "confirmed"), (flag, verdicts)
 
 
-def test_all_patches_for_one_app_stack(catalog, tmp_path):
+@pytest.mark.parametrize("app", [APP_A, APP_B, APP_C])
+def test_all_patches_for_one_app_stack(app, catalog, tmp_path):
     keewano = FakeKeewano()
-    site = live_site("customer-b", keewano, fallback_dir=tmp_path)
-    flags_b = [f for f, p in FLAG_FILE.items() if p == APP_B]
-    site.set_flags(dict.fromkeys(flags_b, True))
-    for flag in flags_b:
+    site = live_site(CUSTOMER[app], keewano, fallback_dir=tmp_path)
+    app_flags = [f for f, p in FLAG_FILE.items() if p == app]
+    site.set_flags(dict.fromkeys(app_flags, True))
+    for flag in app_flags:
         fns = locate_flag_functions(site.source, flag)
-        patched, _ = validate(site.source, REFERENCE_FIXES[flag], fns, APP_B)
+        patched, _ = validate(site.source, REFERENCE_FIXES[flag], fns, app)
         redeploy(site, patched)
     report = run(make_config(site, auto_approve=True), DummyPlanner(), site, keewano, catalog)
     assert {o.verdict.value for o in report.outcomes} == {"not_reproduced"}
@@ -221,4 +233,5 @@ def test_flag_combinations_still_covered():  # guard: the matrix above spans eve
     assert set(itertools.chain.from_iterable(FLAG_SCENARIOS.values())) == {
         "SCN-IDOR-001", "SCN-RATE-001", "SCN-RATE-002", "SCN-RESET-001",
         "SCN-BOLA-001", "SCN-AUTHZ-001", "SCN-SSRF-001",
+        "SCN-INJ-001", "SCN-XSS-001", "SCN-UPLOAD-001",
     }
