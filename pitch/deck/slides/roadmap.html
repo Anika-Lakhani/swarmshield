@@ -7,12 +7,12 @@
 <div style="display:flex;flex-direction:row;align-items:stretch;gap:24px">
 <div style="flex:1;background:linear-gradient(180deg, #0F2A24 0%, #0C1A17 100%);border:2px solid #34D399;border-radius:20px;box-shadow:0px 0px 56px rgba(52,211,153,0.3);padding:32px;display:flex;flex-direction:column;gap:12px">
 <p style="font-family:'JetBrains Mono', 'Courier New', monospace;font-size:24px;font-weight:700;letter-spacing:2px;color:#34D399">TODAY · MVP</p>
-<p style="font-size:32px;line-height:1.4;color:#E8ECF2">Finds and verifies weaknesses on every change. Reports them so your team can fix.</p>
+<p style="font-size:32px;line-height:1.4;color:#E8ECF2">Finds, proves and patches weaknesses on every change. Nothing deploys without your approval.</p>
 </div>
 <x-shape kind="arrow-right" style="width:40px;height:24px;background:#8A94A6;align-self:center"></x-shape>
 <div style="flex:1;background:linear-gradient(180deg, #172030 0%, #10151F 100%);border:2px solid #22D3EE;border-radius:20px;box-shadow:0px 24px 48px rgba(0,0,0,0.35);padding:32px;display:flex;flex-direction:column;gap:12px">
 <p style="font-family:'JetBrains Mono', 'Courier New', monospace;font-size:24px;font-weight:700;letter-spacing:2px;color:#22D3EE">NEXT</p>
-<p style="font-size:32px;line-height:1.4;color:#E8ECF2">Auto-generated fix PRs, applied with human approval.</p>
+<p style="font-size:32px;line-height:1.4;color:#E8ECF2">Fix pull requests on your own repos, from a parallel swarm of agents.</p>
 </div>
 <x-shape kind="arrow-right" style="width:40px;height:24px;background:#8A94A6;align-self:center"></x-shape>
 <div style="flex:1;background:#0B0F17;border:2px dashed #8A94A6;border-radius:16px;padding:32px;display:flex;flex-direction:column;gap:12px">
@@ -21,13 +21,13 @@
 </div>
 </div>
 <div style="background:#121822;border:1px solid #232B3B;border-radius:20px;padding:32px;display:flex;flex-direction:column;gap:16px">
-<p style="font-family:'JetBrains Mono', 'Courier New', monospace;font-size:24px;font-weight:700;letter-spacing:2px;color:#8A94A6">WHAT'S SIMULATED TODAY</p>
+<p style="font-family:'JetBrains Mono', 'Courier New', monospace;font-size:24px;font-weight:700;letter-spacing:2px;color:#8A94A6">WHAT'S STILL DEMO</p>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
-<p style="font-size:24px;line-height:1.4;color:#BFC7D5">Probes hit our own demo sites with toggleable vulnerability flags</p>
-<p style="font-size:24px;line-height:1.4;color:#BFC7D5">No real exploitation: every probe is marked and sandboxed</p>
+<p style="font-size:24px;line-height:1.4;color:#BFC7D5">Targets are our own three apps: real vulnerable code, invented data</p>
+<p style="font-size:24px;line-height:1.4;color:#BFC7D5">Patches deploy to an in-memory copy, not a pull request</p>
 <p style="font-size:24px;line-height:1.4;color:#BFC7D5">One planner agent today; the parallel swarm is next</p>
-<p style="font-size:24px;line-height:1.4;color:#FACC15;background:#221D0C;border:2px dashed #FACC15;border-radius:8px;padding:8px 12px">[DEMO DETAILS: what ran live + time from code change → verdict]</p>
+<p style="font-size:24px;line-height:1.4;color:#34D399">Live: 9 weaknesses across 3 apps, each proven by real requests and re-proven after the fix</p>
 </div>
 </div>
-<aside>Here's what's real today: SwarmShield finds and verifies weaknesses on every change and hands your team an evidence-backed report. To be transparent — today it runs against our own demo sites with simulated vulnerabilities, and it's a single planner agent rather than a full parallel swarm. Next, it opens fix PRs that a human approves. The vision is a fully autonomous, self-healing loop: find, fix, verify, and learn.</aside>
+<aside>Here's what's real today: SwarmShield finds weaknesses on every change, proves each one with real requests, drafts a code patch, and after a human approves it, proves the fix worked. To be transparent about what's still demo: the targets are three apps we built with real vulnerable code and invented data, patches deploy to an in-memory copy rather than opening a pull request, and it's a single planner agent rather than a full parallel swarm. Next: fix pull requests on your own repos. The vision is a fully autonomous loop: find, fix, verify, and learn.</aside>
 </section>

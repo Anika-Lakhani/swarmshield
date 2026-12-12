@@ -131,20 +131,20 @@ Under the hood: Keewano stores every event and each customer's security memory. 
 
 - Headline: Live today. Autonomous tomorrow.
 - Three-stage roadmap:
-  - **TODAY (MVP)** — Finds and verifies weaknesses on every change; reports them so your team can fix.
-  - **NEXT** — Auto-generated fix PRs, applied with human approval.
+  - **TODAY (MVP)** — Finds, proves and patches weaknesses on every change. Nothing deploys without your approval.
+  - **NEXT** — Fix pull requests on your own repos, from a parallel swarm of agents.
   - **VISION** — A fully autonomous loop: find → fix → verify → learn.
-- "What's simulated" box (small, honest):
-  - Probes run against our own demo sites with toggleable vulnerability flags
-  - No real exploitation — every probe is marked and sandboxed
-  - Single planner agent today; parallel swarm is next
-  - [DEMO DETAILS FROM TEAM — what ran live, measured time from code change → verdict]
+- "What's still demo" box (small, honest):
+  - Targets are our own three apps: real vulnerable code, invented data
+  - Patches deploy to an in-memory copy, not a pull request
+  - One planner agent today; the parallel swarm is next
+  - Live: 9 weaknesses across 3 apps, each proven by real requests and re-proven after the fix
 
 **Visual**
-Horizontal three-step timeline; TODAY is solid/highlighted, NEXT is outlined, VISION is faded/dashed. The "what's simulated" box sits beneath in a subtle bordered card.
+Horizontal three-step timeline; TODAY is solid/highlighted, NEXT is outlined, VISION is faded/dashed. The "what's still demo" box sits beneath in a subtle bordered card.
 
 **Speaker notes**
-Here's what's real today: SwarmShield finds and verifies weaknesses on every change and hands your team an evidence-backed report. To be transparent — today it runs against our own demo sites with simulated vulnerabilities, and it's a single planner agent rather than a full parallel swarm. Next, it opens fix PRs that a human approves. The vision is a fully autonomous, self-healing loop: find, fix, verify, and learn.
+Here's what's real today: SwarmShield finds weaknesses on every change, proves each one with real requests, drafts a code patch, and after a human approves it, proves the fix worked. To be transparent about what's still demo: the targets are three apps we built with real vulnerable code and invented data, patches deploy to an in-memory copy rather than opening a pull request, and it's a single planner agent rather than a full parallel swarm. Next: fix pull requests on your own repos. The vision is a fully autonomous loop: find, fix, verify, and learn.
 
 ---
 
